@@ -1,0 +1,205 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: event-seats on one EC2 t4g.small running the repo's docker compose stack (Postgres in a container), with Caddy terminating https on ports 80 and 443. One security group, one instance, one 20 GB gp3 volume, one Elastic IP associated from outside the stack.
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Domain:
+    Type: String
+    Default: seats.mashallow.cloud
+  ElasticIpAllocationId:
+    Type: String
+    Description: AllocationId of an Elastic IP allocated outside this stack. The stack only associates it, never allocates or releases it.
+  ElasticIpAddress:
+    Type: String
+    Default: ""
+    Description: Public address of that allocation, only used for the stack outputs.
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  RepoUrl:
+    Type: String
+    Default: https://github.com/TuanKietTran/event-seats.git
+Resources:
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: event-seats web (HTTP 80 and HTTPS 443). App port 8080 stays private to the instance, no SSH.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIpv6: "::/0"
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIpv6: "::/0"
+      Tags:
+        - { Key: Name, Value: event-seats }
+  AppInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t4g.small
+      ImageId: !Ref LatestAmiId
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds: [!Ref AppSecurityGroup]
+      CreditSpecification:
+        CPUCredits: standard
+      MetadataOptions:
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 20
+            VolumeType: gp3
+            DeleteOnTermination: true
+      Tags:
+        - { Key: Name, Value: event-seats }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -eu
+          exec > >(tee /var/log/event-seats-init.log) 2>&1
+          dnf -y install docker git
+          systemctl enable --now docker
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64 -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+          fallocate -l 2G /swapfile
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          git clone --depth 1 ${RepoUrl} /opt/event-seats
+          cd /opt/event-seats
+          PW=$(openssl rand -hex 16)
+          mkdir -p /etc/caddy /var/lib/event-seats
+          cat > /etc/caddy/Caddyfile <<CADDYFILE
+          ${Domain} {
+          	reverse_proxy app:8080
+          }
+          CADDYFILE
+          cat > docker-compose.override.yml <<OVERRIDE
+          services:
+            db:
+              restart: unless-stopped
+              environment:
+                POSTGRES_PASSWORD: $PW
+              volumes:
+                - pgdata:/var/lib/postgresql/data
+            app:
+              restart: unless-stopped
+              environment:
+                DATABASE_URL: postgres://postgres:$PW@db:5432/seats?sslmode=disable
+            caddy:
+              image: caddy:2
+              restart: unless-stopped
+              depends_on:
+                - app
+              environment:
+                DOMAIN: ${Domain}
+              ports:
+                - "80:80"
+                - "443:443"
+              volumes:
+                - caddy_data:/data
+                - caddy_config:/config
+                - /etc/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+          volumes:
+            pgdata: {}
+            caddy_data: {}
+            caddy_config: {}
+          OVERRIDE
+          # Plain string, not a bash array, and no dollar-brace anywhere below: CloudFormation
+          # reads every dollar-brace in this script as one of its own substitutions.
+          COMPOSE="docker compose -f docker-compose.yml -f docker-compose.override.yml"
+          $COMPOSE up -d --build
+
+          # Continuous rollout: every minute compare origin/main with HEAD, rebuild and bring
+          # up only what changed. A failed build leaves the running containers alone.
+          cat > /usr/local/bin/event-seats-deploy.sh <<'DEPLOY'
+          #!/bin/bash
+          set -uo pipefail
+          cd /opt/event-seats || exit 1
+          COMPOSE="docker compose -f docker-compose.yml -f docker-compose.override.yml"
+          if ! git fetch origin main; then
+            logger -t event-seats-deploy "git fetch failed"
+            exit 0
+          fi
+          local_sha=$(git rev-parse HEAD)
+          remote_sha=$(git rev-parse origin/main)
+          if [ "$local_sha" = "$remote_sha" ]; then
+            exit 0
+          fi
+          # History is force-pushed and squashed upstream, so reset, never pull or merge.
+          git reset --hard "$remote_sha"
+          if ! $COMPOSE build; then
+            logger -t event-seats-deploy "build failed for $remote_sha, keeping the running containers"
+            exit 1
+          fi
+          if $COMPOSE up -d; then
+            echo "$remote_sha" > /var/lib/event-seats/deployed-commit
+            logger -t event-seats-deploy "deployed $remote_sha"
+          else
+            logger -t event-seats-deploy "compose up failed for $remote_sha, keeping the running containers"
+            exit 1
+          fi
+          DEPLOY
+          chmod +x /usr/local/bin/event-seats-deploy.sh
+          cat > /etc/systemd/system/event-seats-deploy.service <<UNIT
+          [Unit]
+          Description=event-seats continuous rollout
+          After=network-online.target docker.service
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/bin/event-seats-deploy.sh
+          UNIT
+          cat > /etc/systemd/system/event-seats-deploy.timer <<TIMER
+          [Unit]
+          Description=check origin/main for event-seats every minute
+
+          [Timer]
+          OnBootSec=2min
+          OnUnitActiveSec=1min
+          AccuracySec=10s
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+          TIMER
+          systemctl daemon-reload
+          systemctl enable --now event-seats-deploy.timer
+          echo "event-seats init done"
+  AppEipAssociation:
+    Type: AWS::EC2::EIPAssociation
+    DependsOn: AppInstance
+    Properties:
+      InstanceId: !Ref AppInstance
+      AllocationId: !Ref ElasticIpAllocationId
+Outputs:
+  PublicIp:
+    Value: !GetAtt AppInstance.PublicIp
+  ElasticIp:
+    Description: The Elastic IP now on the instance. Allocated outside this stack, released by hand on teardown.
+    Value: !Ref ElasticIpAddress
+  ElasticIpAllocationId:
+    Value: !Ref ElasticIpAllocationId
+  Url:
+    Description: Answers once AppEipAssociation is in place and the DNS record points at the Elastic IP.
+    Value: !Sub https://${Domain}
+  HealthUrl:
+    Value: !Sub https://${Domain}/api/health
+  DeployedCommitFile:
+    Description: Path on the instance holding the last commit that was brought up successfully.
+    Value: /var/lib/event-seats/deployed-commit

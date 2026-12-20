@@ -1,0 +1,102 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { fetchEventDetail } from "../features/events/api";
+import type { EventSummary } from "../features/events/types";
+import type { Registration } from "../features/registrations/types";
+import { navigate } from "./usePath";
+import DetailsForm from "./DetailsForm.vue";
+import LayoutForm from "./LayoutForm.vue";
+import SignupsList from "./SignupsList.vue";
+import Segment from "./components/Segment.vue";
+import TopBar from "./components/TopBar.vue";
+
+const props = defineProps<{
+  eventId: number;
+}>();
+
+const emit = defineEmits<{
+  refresh: [];
+}>();
+
+const event = ref<EventSummary | null>(null);
+const registrations = ref<Registration[]>([]);
+const loading = ref(true);
+const loadFailed = ref(false);
+
+async function load(): Promise<void> {
+  loading.value = true;
+  loadFailed.value = false;
+  try {
+    const detail = await fetchEventDetail(props.eventId);
+    event.value = detail.event;
+    registrations.value = detail.registrations;
+  } catch {
+    loadFailed.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+
+const kind = computed(() => event.value?.kind ?? "seated");
+
+const tab = ref(0);
+const options = computed(() =>
+  kind.value === "seated"
+    ? ["Details", "Seats", "Signups"]
+    : ["Details", "Signups"],
+);
+const signupsTab = computed(() => (kind.value === "seated" ? 2 : 1));
+
+async function onSaved(updated: EventSummary): Promise<void> {
+  event.value = updated;
+  emit("refresh");
+  await load();
+}
+
+async function onRegistrationsChanged(): Promise<void> {
+  await load();
+  emit("refresh");
+}
+</script>
+
+<template>
+  <div class="adm-page">
+    <TopBar :title="event?.title ?? 'Event'" @back="navigate('/admin')" />
+
+    <p v-if="loading" class="adm-secondary-line" style="padding: 12px 16px">
+      Loading…
+    </p>
+    <p v-else-if="loadFailed" class="adm-error-line" role="alert">
+      Could not load this event.
+    </p>
+
+    <template v-else-if="event">
+      <Segment v-model="tab" :options="options" />
+
+      <DetailsForm
+        v-if="tab === 0"
+        :key="`details-${event.id}`"
+        :event="event"
+        :kind="kind"
+        @saved="onSaved"
+      />
+
+      <LayoutForm
+        v-else-if="tab === 1 && kind === 'seated'"
+        :key="`layout-${event.id}`"
+        :event="event"
+        @saved="onSaved"
+      />
+
+      <SignupsList
+        v-else-if="tab === signupsTab"
+        :key="`signups-${event.id}`"
+        :event="event"
+        :registrations="registrations"
+        @changed="onRegistrationsChanged"
+      />
+    </template>
+  </div>
+</template>

@@ -1,0 +1,61 @@
+package registration
+
+import (
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	// ErrEventNotFound means the event id is unknown.
+	ErrEventNotFound = errors.New("event not found")
+	// ErrPastEvent means the event has already started.
+	ErrPastEvent = errors.New("event is in the past")
+	// ErrDuplicateEmail means the email already holds an active seat for the event.
+	ErrDuplicateEmail = errors.New("duplicate email")
+	// ErrRegistrationNotFound means the registration id is unknown.
+	ErrRegistrationNotFound = errors.New("registration not found")
+	// ErrInvalidInput means a required field is missing or malformed.
+	ErrInvalidInput = errors.New("invalid input")
+	// ErrInvalidTransition means the requested state change is not allowed.
+	ErrInvalidTransition = errors.New("invalid status transition")
+	// ErrNoWaitlisted means nobody is on the waitlist.
+	ErrNoWaitlisted = errors.New("nobody waitlisted")
+	// ErrCapacityBelowConfirmed means the new capacity would drop confirmed
+	// people who already hold a seat.
+	ErrCapacityBelowConfirmed = errors.New("capacity is below the confirmed count")
+)
+
+// Store performs seat operations against the database.
+type Store struct {
+	pool    *pgxpool.Pool
+	now     func() time.Time
+	enqueue EnqueueFunc
+}
+
+// NewStore returns a Store backed by pool.
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool}
+}
+
+// SetEnqueueFunc lets the queue layer inject transactional job inserts so
+// the saga steps can enqueue their outbox entries.
+func (s *Store) SetEnqueueFunc(fn EnqueueFunc) {
+	s.enqueue = fn
+}
+
+// SetNowFunc overrides the clock used for past-event and cancellation timestamps.
+func (s *Store) SetNowFunc(fn func() time.Time) {
+	s.now = fn
+}
+
+// Pool exposes the connection pool.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
+func (s *Store) nowFn() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now().UTC()
+}

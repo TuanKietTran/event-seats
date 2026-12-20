@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: seats-config
+data:
+  DATABASE_URL: postgres://postgres:pw@postgres:5432/seats?sslmode=disable
+  PORT: "8080"

@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import type { EventSummary } from "../features/events/types";
+import { eventDateLine, eventStatusLine } from "./rowText";
+import AdminEventRow from "./components/AdminEventRow.vue";
+import BottomBar from "./components/BottomBar.vue";
+import Segment from "./components/Segment.vue";
+
+const props = defineProps<{
+  events: EventSummary[];
+  loadError: boolean;
+}>();
+
+const emit = defineEmits<{
+  select: [event: EventSummary];
+  newEvent: [];
+}>();
+
+const segment = ref(0);
+
+const visibleEvents = computed(() =>
+  props.events.filter((e) =>
+    segment.value === 0 ? !e.is_past : e.is_past,
+  ),
+);
+</script>
+
+<template>
+  <div class="adm-page">
+    <header class="adm-page-header">
+      <span class="adm-meta">Admin</span>
+      <h1 class="adm-display-title">Events</h1>
+    </header>
+
+    <Segment
+      v-model="segment"
+      :options="['Upcoming', 'Past']"
+      class="adm-segment-page"
+    />
+
+    <p v-if="loadError" class="adm-empty-line">
+      Could not load events. Refresh to try again.
+    </p>
+    <p
+      v-else-if="visibleEvents.length === 0"
+      class="adm-empty-line"
+    >
+      {{ segment === 0 ? "No upcoming events" : "No past events" }}
+    </p>
+
+    <div class="adm-event-list">
+      <AdminEventRow
+        v-for="event in visibleEvents"
+        :key="event.id"
+        :title="event.title"
+        :date-line="eventDateLine(event)"
+        :status-line="eventStatusLine(event)"
+        @select="emit('select', event)"
+      />
+    </div>
+
+    <BottomBar>
+      <button
+        type="button"
+        class="adm-btn-primary"
+        @click="emit('newEvent')"
+      >
+        New event
+      </button>
+    </BottomBar>
+  </div>
+</template>

@@ -1,0 +1,9 @@
+node_modules/
+.env
+api/api
+*.test
+web/dist/
+api/internal/webui/dist/*
+!api/internal/webui/dist/.gitkeep
+web/node_modules/
+bin/

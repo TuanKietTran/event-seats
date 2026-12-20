@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-seats
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: event-seats
+  template:
+    metadata:
+      labels:
+        app: event-seats
+    spec:
+      containers:
+        - name: event-seats
+          # Image is built on the build host before applying; Rancher
+          # Desktop serves locally built images to the cluster.
+          image: event-seats:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: seats-config
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            failureThreshold: 6
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          # Distroless nonroot user in the runtime image.
+          securityContext:
+            runAsUser: 65532
+            runAsNonRoot: true
