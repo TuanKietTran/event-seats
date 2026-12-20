@@ -25,6 +25,8 @@ type Config struct {
 	PublicBaseURL string
 	// CancelLinkTTL is how long an emailed cancel link stays valid.
 	CancelLinkTTL time.Duration
+	// HoldTTL is how long a seat hold stays valid (HOLD_TTL).
+	HoldTTL time.Duration
 }
 
 // AdminEnabled reports whether an admin password is configured.
@@ -61,6 +63,7 @@ func Load() (Config, error) {
 		MailFrom:      os.Getenv("MAIL_FROM"),
 		PublicBaseURL: strings.TrimRight(os.Getenv("PUBLIC_BASE_URL"), "/"),
 		CancelLinkTTL: time.Hour,
+		HoldTTL:       10 * time.Minute,
 	}
 	if cfg.MailFrom == "" {
 		cfg.MailFrom = "seats@localhost"
@@ -74,6 +77,13 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("CANCEL_LINK_TTL must be a positive Go duration")
 		}
 		cfg.CancelLinkTTL = ttl
+	}
+	if raw := os.Getenv("HOLD_TTL"); raw != "" {
+		ttl, err := time.ParseDuration(raw)
+		if err != nil || ttl <= 0 {
+			return Config{}, fmt.Errorf("HOLD_TTL must be a positive Go duration")
+		}
+		cfg.HoldTTL = ttl
 	}
 	if cfg.CookieSecure == "" {
 		cfg.CookieSecure = "auto"

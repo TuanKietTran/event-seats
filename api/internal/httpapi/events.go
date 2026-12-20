@@ -148,8 +148,26 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	if h.admin.isAdmin(r) {
 		visible = regs
 	}
+	// Seats only: which labels are taken or actively held, never who.
+	var held, taken []string
+	if ev.Kind == registration.KindSeated {
+		held, taken, err = h.store.SeatAvailability(r.Context(), eventID)
+		if err != nil {
+			slog.Error("seat availability", "event_id", eventID, "error", err)
+			writeError(w, http.StatusInternalServerError, "internal", "failed to load event")
+			return
+		}
+	}
+	if held == nil {
+		held = []string{}
+	}
+	if taken == nil {
+		taken = []string{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"event":         ev,
 		"registrations": visible,
+		"held_seats":    held,
+		"taken_seats":   taken,
 	})
 }

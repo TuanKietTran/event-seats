@@ -41,10 +41,15 @@ WITH ordered AS (
 )
 UPDATE registrations r
 SET seat = CASE
+        -- row_labels = 'numbers': "1-1", "1-2", "2-1", ...
         WHEN e.row_labels = 'numbers'
         THEN (o.pos - 1) / COALESCE(e.seats_per_row, 8) + 1
              || '-' || ((o.pos - 1) % COALESCE(e.seats_per_row, 8) + 1)
-        ELSE chr(65 + (o.pos - 1) / COALESCE(e.seats_per_row, 8))
+        -- row_labels = 'letters': "A1", ..., "Z1", then "271", "272", ...
+        WHEN (o.pos - 1) / COALESCE(e.seats_per_row, 8) < 26
+        THEN chr(65 + (o.pos - 1) / COALESCE(e.seats_per_row, 8))
+             || ((o.pos - 1) % COALESCE(e.seats_per_row, 8) + 1)::text
+        ELSE ((o.pos - 1) / COALESCE(e.seats_per_row, 8) + 1)::text
              || ((o.pos - 1) % COALESCE(e.seats_per_row, 8) + 1)::text
     END
 FROM ordered o

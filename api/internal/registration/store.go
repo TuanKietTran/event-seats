@@ -32,6 +32,7 @@ type Store struct {
 	pool    *pgxpool.Pool
 	now     func() time.Time
 	enqueue EnqueueFunc
+	holdTTL time.Duration
 }
 
 // NewStore returns a Store backed by pool.
@@ -48,6 +49,11 @@ func (s *Store) SetEnqueueFunc(fn EnqueueFunc) {
 // SetNowFunc overrides the clock used for past-event and cancellation timestamps.
 func (s *Store) SetNowFunc(fn func() time.Time) {
 	s.now = fn
+}
+
+// SetHoldTTL sets how long seat holds stay valid; zero means the default.
+func (s *Store) SetHoldTTL(d time.Duration) {
+	s.holdTTL = d
 }
 
 // Pool exposes the connection pool.
