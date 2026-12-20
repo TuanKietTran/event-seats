@@ -20,6 +20,13 @@ services:
       dockerfile: Dockerfile
       args:
         WITH_WEB: ${WITH_WEB:-true}
+    # Server secrets and mail settings (ADMIN_PASSWORD, SMTP_URL, MAIL_FROM,
+    # PUBLIC_BASE_URL, ...) live outside the repo in an optional env file, so a
+    # rollout never overwrites them. Without the file admin login is disabled
+    # and mail is off. See deploy/README.md, "Server secrets".
+    env_file:
+      - path: /etc/event-seats/app.env
+        required: false
     environment:
       DATABASE_URL: postgres://postgres:pw@db:5432/seats?sslmode=disable
       PORT: 8080

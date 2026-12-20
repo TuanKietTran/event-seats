@@ -40,3 +40,21 @@ Dockerfile with `DATABASE_URL` set by hand (`sync: false`) and
   no Secrets are used.
 - Postgres is a single-replica StatefulSet with an emptyDir data volume for
   staging; switch to a PVC when durable storage matters.
+
+## Server secrets
+
+The compose `app` service reads an optional env file at `/etc/event-seats/app.env`
+(mode 600, owned by root, outside the repo so rollouts never touch it):
+
+```sh
+ADMIN_PASSWORD=...                 # enables admin login on /admin and the write APIs
+SMTP_URL=smtp://user:pass@host:587 # mail for cancel links; unset = mail disabled
+MAIL_FROM=seats@example.com
+PUBLIC_BASE_URL=https://seats.mashallow.cloud
+```
+
+Without the file the app still runs: admin login answers 503 and every admin
+write answers 401 (fail closed), and cancel-link mail is off. After editing the
+file run `docker compose -f docker-compose.yml -f docker-compose.override.yml up -d`
+on the instance (the one-minute rollout timer does not restart containers whose
+image did not change).

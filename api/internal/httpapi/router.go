@@ -8,30 +8,73 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/TuanKietTran/event-seats/api/internal/adminauth"
+	"github.com/TuanKietTran/event-seats/api/internal/mail"
+
 	"github.com/TuanKietTran/event-seats/api/internal/registration"
 )
 
 // NewRouter wires all HTTP API endpoints and the embedded web UI.
-func NewRouter(pool *pgxpool.Pool, store *registration.Store, queueStarted func() bool, webFS fs.FS) http.Handler {
+// admin provides the admin session cookie authentication; a nil admin
+// disables admin access (login 503, protected writes 401).
+func NewRouter(pool *pgxpool.Pool, store *registration.Store, queueStarted func() bool, webFS fs.FS, admin *adminauth.Auth) http.Handler {
+	return NewRouterWithOptions(pool, store, queueStarted, webFS, admin, Options{})
+}
+
+// Options carries the cancel-link mail wiring. Zero values mean mail
+// disabled, http://localhost:8080 links and a 1h link TTL.
+type Options struct {
+	Mail          mail.Sender
+	PublicBaseURL string
+	CancelLinkTTL time.Duration
+}
+
+// NewRouterWithOptions is NewRouter with explicit cancel-link options.
+func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueStarted func() bool, webFS fs.FS, admin *adminauth.Auth, opts Options) http.Handler {
 	r := chi.NewMux()
 	r.Use(middleware.Recoverer)
 
-	h := &handler{store: store}
+	if opts.Mail == nil {
+		opts.Mail, _ = mail.NewSender("", "")
+	}
+	if opts.PublicBaseURL == "" {
+		opts.PublicBaseURL = "http://localhost:8080"
+	}
+	if opts.CancelLinkTTL <= 0 {
+		opts.CancelLinkTTL = time.Hour
+	}
+	h := &handler{
+		store:         store,
+		mail:          opts.Mail,
+		publicBaseURL: strings.TrimRight(opts.PublicBaseURL, "/"),
+		cancelLinkTTL: opts.CancelLinkTTL,
+		cancelLimiter: newIPLimiter(10, time.Minute),
+	}
+	ah := newAdminHandler(admin)
 
 	r.Route("/api", func(api chi.Router) {
 		api.Get("/health", Health(pool, queueStarted))
+		api.Route("/admin", func(adm chi.Router) {
+			adm.Post("/login", ah.loginHandler)
+			adm.Post("/logout", ah.logoutHandler)
+			adm.Get("/session", ah.sessionHandler)
+		})
 		api.Get("/events", h.listEvents)
-		api.Post("/events", h.createEvent)
-		api.Patch("/events/{eventID}", h.updateEvent)
+		api.With(ah.requireAdmin).Post("/events", h.createEvent)
+		api.With(ah.requireAdmin).Patch("/events/{eventID}", h.updateEvent)
 		api.Get("/events/{eventID}", h.getEvent)
 		api.Post("/events/{eventID}/registrations", h.signup)
 		api.Get("/registrations/{registrationID}", h.getRegistration)
-		api.Post("/registrations/{registrationID}/cancel", h.cancelRegistration)
+		api.With(ah.requireAdmin).Post("/registrations/{registrationID}/cancel", h.cancelRegistration)
+		api.Post("/registrations/{registrationID}/cancel-link", h.requestCancelLink)
+		api.Get("/cancel-link/{token}", h.getCancelLink)
+		api.Post("/cancel-link/{token}/confirm", h.confirmCancelLink)
 		api.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "route not found")
 		})
@@ -45,7 +88,11 @@ func NewRouter(pool *pgxpool.Pool, store *registration.Store, queueStarted func(
 }
 
 type handler struct {
-	store *registration.Store
+	store         *registration.Store
+	mail          mail.Sender
+	publicBaseURL string
+	cancelLinkTTL time.Duration
+	cancelLimiter *ipLimiter
 }
 
 func parseIDParam(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {

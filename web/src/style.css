@@ -1422,3 +1422,50 @@ button:active:not(:disabled) {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Public cancel-link page (/cancel?token=...) */
+.cancel-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.cancel-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.cancel-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  color: var(--text);
+}
+
+.cancel-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.cancel-home {
+  text-align: center;
+  text-decoration: none;
+}
+
+.cancel-link-notice {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}

@@ -19,7 +19,7 @@ import { useRegistrations } from "./features/registrations/useRegistrations";
 import WaitlistCard from "./features/waitlist/components/WaitlistCard.vue";
 import { useWaitlist } from "./features/waitlist/useWaitlist";
 
-type SheetKind = "none" | "events" | "signup" | "seat";
+type SheetKind = "none" | "events" | "signup" | "seat" | "cancel-link";
 
 interface ActiveSeat {
   reg: Registration;
@@ -35,6 +35,9 @@ const sheet = ref<SheetKind>("none");
 const eventsSheetCreating = ref(false);
 const railCreating = ref(false);
 const activeSeat = ref<ActiveSeat | null>(null);
+
+const cancelLinkEmail = ref("");
+const cancelLinkSent = ref(false);
 
 const sheetCreateFormRef = ref<InstanceType<typeof EventCreateForm> | null>(
   null,
@@ -68,7 +71,6 @@ const {
   waitlistedRegistrations,
   clearWaitlistError,
   leaveWaitlist,
-  schedulePromotionRefresh,
 } = useWaitlist({
   selectedEventId,
   registrations,
@@ -78,19 +80,18 @@ const {
 const {
   signingUp,
   signupNotice,
-  cancellingId,
+  sendingCancelLink,
   cancelError,
   confirmedRegistrations,
   pastRegistrations,
   clearNotice,
   clearCancelError,
   submitSignup,
-  cancelSeat,
+  requestCancelLink,
 } = useRegistrations({
   selectedEvent,
   registrations,
   reloadEvent: loadEventDetail,
-  onSeatReleased: schedulePromotionRefresh,
 });
 
 const isSelectedFull = computed(() =>
@@ -138,7 +139,7 @@ const toastNotice = computed(() => {
 const seatActionBusy = computed(() => {
   if (!activeSeat.value) return false;
   const id = activeSeat.value.reg.id;
-  return cancellingId.value === id || leavingId.value === id;
+  return leavingId.value === id;
 });
 
 const seatActionLabel = computed(() => {
@@ -146,8 +147,7 @@ const seatActionLabel = computed(() => {
   if (activeSeat.value.isWaitlist) {
     return seatActionBusy.value ? "Leaving" : "Leave waitlist";
   }
-  if (seatActionBusy.value) return "Cancelling";
-  return isGeneralEvent.value ? "Cancel place" : "Cancel seat";
+  return "Email me a cancel link";
 });
 
 const seatActionError = computed(() => {
@@ -222,6 +222,20 @@ function handleWindowFocus() {
 function closeSheet() {
   sheet.value = "none";
   eventsSheetCreating.value = false;
+  cancelLinkSent.value = false;
+  cancelLinkEmail.value = "";
+}
+
+async function handleCancelLink() {
+  if (!activeSeat.value || sendingCancelLink.value) return;
+  const ok = await requestCancelLink(
+    activeSeat.value.reg,
+    cancelLinkEmail.value,
+  );
+  if (ok) {
+    cancelLinkSent.value = true;
+    cancelLinkEmail.value = "";
+  }
 }
 
 function openEventsSheet(startCreating = false) {
@@ -288,9 +302,21 @@ async function handleSignup(payload: SignupPayload, onSuccess: () => void) {
 async function handleSeatAction() {
   if (!activeSeat.value) return;
   const { reg, isWaitlist } = activeSeat.value;
-  const ok = isWaitlist ? await leaveWaitlist(reg) : await cancelSeat(reg);
-  if (ok) {
-    closeSheet();
+  if (isWaitlist) {
+    const ok = await leaveWaitlist(reg);
+    if (ok) {
+      closeSheet();
+    }
+  } else {
+    // Ask for the signup email and send a one-time cancel link instead of
+    // cancelling directly (the public UI has no admin cookie).
+    if (signupNotice.value?.kind === "err") {
+      clearNotice();
+    }
+    cancelLinkSent.value = false;
+    cancelLinkEmail.value = "";
+    activeSeat.value = { reg, seatNumber: null, isWaitlist: false };
+    sheet.value = "cancel-link";
   }
 }
 
@@ -575,6 +601,58 @@ onUnmounted(() => {
           <span class="status-dot-err" aria-hidden="true" />
           <span>{{ seatActionError }}</span>
         </p>
+      </div>
+    </BottomSheet>
+
+    <BottomSheet
+      :open="sheet === 'cancel-link' && activeSeat !== null"
+      title="Email me a cancel link"
+      :subtitle="activeSeat?.reg.name ?? ''"
+      @close="closeSheet"
+    >
+      <div v-if="activeSeat" class="sheet-form">
+        <template v-if="cancelLinkSent">
+          <p class="cancel-link-notice" role="status">
+            If that address matches the signup, a link is on its way. It
+            works once and expires in about an hour.
+          </p>
+          <button
+            type="button"
+            class="btn-secondary btn-full"
+            @click="closeSheet"
+          >
+            Done
+          </button>
+        </template>
+
+        <form v-else @submit.prevent="handleCancelLink">
+          <div class="field">
+            <label for="cancel-link-email">Signup email</label>
+            <input
+              id="cancel-link-email"
+              v-model="cancelLinkEmail"
+              type="email"
+              inputmode="email"
+              required
+              autocomplete="email"
+              enterkeyhint="done"
+              placeholder="ada@example.com"
+            >
+          </div>
+
+          <p v-if="cancelError" class="form-error" role="alert">
+            <span class="status-dot-err" aria-hidden="true" />
+            <span>{{ cancelError }}</span>
+          </p>
+
+          <button
+            type="submit"
+            class="btn-primary btn-full"
+            :disabled="sendingCancelLink"
+          >
+            {{ sendingCancelLink ? "Sending" : "Send cancel link" }}
+          </button>
+        </form>
       </div>
     </BottomSheet>
   </div>

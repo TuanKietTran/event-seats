@@ -11,9 +11,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/TuanKietTran/event-seats/api/internal/adminauth"
 	"github.com/TuanKietTran/event-seats/api/internal/config"
 	"github.com/TuanKietTran/event-seats/api/internal/db/migrations"
 	"github.com/TuanKietTran/event-seats/api/internal/httpapi"
+	"github.com/TuanKietTran/event-seats/api/internal/mail"
 	"github.com/TuanKietTran/event-seats/api/internal/queue"
 	"github.com/TuanKietTran/event-seats/api/internal/registration"
 	"github.com/TuanKietTran/event-seats/api/internal/seed"
@@ -83,7 +85,17 @@ func runSeed(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error
 func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) error {
 	store := registration.NewStore(pool)
 
-	q, err := queue.NewQueue(ctx, pool, store, logger)
+	sender, err := mail.NewSender(cfg.SMTPURL, cfg.MailFrom)
+	if err != nil {
+		return err
+	}
+	if cfg.SMTPURL == "" {
+		logger.Info("mail disabled")
+	} else {
+		logger.Info("mail enabled")
+	}
+
+	q, err := queue.NewQueue(ctx, pool, store, sender, logger)
 	if err != nil {
 		return err
 	}
@@ -93,7 +105,12 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 		return err
 	}
 
-	router := httpapi.NewRouter(pool, store, q.Started, webui.FS())
+	auth := adminHandlerFor(cfg, logger)
+	router := httpapi.NewRouterWithOptions(pool, store, q.Started, webui.FS(), auth, httpapi.Options{
+		Mail:          sender,
+		PublicBaseURL: cfg.PublicBaseURL,
+		CancelLinkTTL: cfg.CancelLinkTTL,
+	})
 	server := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           router,
@@ -130,4 +147,15 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 		runErr = err
 	}
 	return runErr
+}
+
+// adminHandlerFor builds the admin session handler from config. When no
+// password is configured admin access is disabled. Cookie security follows
+// COOKIE_SECURE: auto derives it per request from TLS and X-Forwarded-Proto.
+func adminHandlerFor(cfg config.Config, logger *slog.Logger) *adminauth.Auth {
+	if !cfg.AdminEnabled() {
+		logger.Info("admin disabled", "reason", "no password configured")
+		return nil
+	}
+	return adminauth.New(cfg.AdminPassword, cfg.CookieSecure)
 }

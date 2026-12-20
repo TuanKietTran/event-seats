@@ -53,6 +53,69 @@ Run `make db-down` to remove the local dev Postgres container (`event-seats-dev-
 - `GET /api/registrations/{registrationID}` — inspect a single registration
 - `POST /api/registrations/{registrationID}/cancel` — idempotent cancel; frees confirmed seats via `seat.released`
 
+### Admin login
+
+Admin writes (`POST /api/events`, `PATCH /api/events/{eventID}`) require an
+admin session cookie.
+
+- Set `ADMIN_PASSWORD`, or `ADMIN_PASSWORD_FILE` pointing at a file whose
+  trimmed contents are the password (for mounted secrets). Never commit a
+  real secret.
+- Optional `SESSION_SECRET`; when unset the cookie signing key is derived as
+  `sha256("event-seats-session:"+password)`.
+- `COOKIE_SECURE=auto|true|false` (default `auto`): `Secure` is set when the
+  request is over TLS or `X-Forwarded-Proto: https`.
+- With no password configured admin is disabled: `POST /api/admin/login`
+  answers `503 {"error":"admin_disabled"}` and protected routes answer `401`.
+- `POST /api/admin/login {"password":...}` → `204` + `es_admin` cookie
+  (HttpOnly, SameSite=Strict, 8h); wrong password → `401`; more than 5 failed
+  attempts per minute per client IP → `429`. `POST /api/admin/logout` expires
+  the cookie. `GET /api/admin/session` → `{"admin":true}` or `401`.
+
+## Anonymous cancel links
+
+Attendees who signed up without an account cannot log in, so cancelling is
+link-only: the API emails a one-time link instead of accepting an anonymous
+cancel call.
+
+Endpoints:
+
+| Method | Path | Who | Behavior |
+| ------ | ---- | --- | -------- |
+| POST | `/api/registrations/{id}/cancel` | admin cookie | direct cancel |
+| POST | `/api/registrations/{id}/cancel-link` | anonymous | always `202`; emails the link when the supplied email matches the stored address (case-insensitive); at most 3 links per registration per hour |
+| GET | `/api/cancel-link/{token}` | anonymous | link preview; does not consume the token |
+| POST | `/api/cancel-link/{token}/confirm` | anonymous | consumes the token, cancels the registration and promotes the waitlist exactly like a direct cancel; a second use returns `410` |
+
+Only the SHA-256 hash of the token is stored, tokens expire after
+`CANCEL_LINK_TTL`, and mail is sent to the stored address only.
+
+Environment:
+
+| Variable | Meaning |
+| -------- | ------- |
+| `SMTP_URL` | SMTP URL for sending mail; when unset, mail is disabled and links are only logged nowhere (the request still answers `202`) |
+| `MAIL_FROM` | From address for cancel-link mail |
+| `PUBLIC_BASE_URL` | Base URL used to build the emailed link (default `http://localhost:8080`) |
+| `CANCEL_LINK_TTL` | Link lifetime, e.g. `1h` (default `1h`) |
+
+Anonymous cancel is link-only: `POST /api/registrations/{id}/cancel` requires
+the admin session cookie.
+
+### Live check
+
+`make live-check` runs `scripts/live-check/live-check.mjs` (Node, no
+dependencies) against a deployed instance: health, anonymous writes
+rejected, admin login cookie flags, event creation, anonymous cancel
+rejected, the emailed one-time cancel link (wrong email gets no mail,
+right email gets a prefetch-safe link that cancels once, then `410`),
+signed-in cancel, and cleanup of the test mail. Each step prints
+`PASS`/`FAIL`; any failure exits non-zero. Config is env-only and never
+printed: `BASE_URL` (default `https://seats.mashallow.cloud`),
+`ADMIN_PASSWORD`, `MAILPIT_URL`, `MAILPIT_USER`, `MAILPIT_PASS`,
+`MAIL_DOMAIN` (default `mail-test.invalid`), `MAIL_WAIT_SECONDS`
+(default `60`).
+
 ## Data model
 
 - `events(id, title, starts_at, capacity > 0, created_at)`

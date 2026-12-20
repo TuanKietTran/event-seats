@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listEvents } from "../features/events/api";
+import { ADMIN_UNAUTHORIZED_EVENT } from "../shared/http";
+import { checkSession, logout } from "./auth";
+import LoginPage from "./LoginPage.vue";
 import type { EventSummary } from "../features/events/types";
 import { navigate, routePath } from "./usePath";
 import { eventDateLine, eventStatusLine } from "./rowText";
@@ -12,6 +15,7 @@ import "./admin.css";
 
 const events = ref<EventSummary[]>([]);
 const loadError = ref(false);
+const authState = ref<"checking" | "login" | "ready" | "error">("checking");
 
 async function loadEvents(): Promise<void> {
   loadError.value = false;
@@ -23,7 +27,47 @@ async function loadEvents(): Promise<void> {
   }
 }
 
-onMounted(loadEvents);
+async function init(): Promise<void> {
+  authState.value = "checking";
+  try {
+    if (await checkSession()) {
+      authState.value = "ready";
+      await loadEvents();
+    } else {
+      authState.value = "login";
+    }
+  } catch {
+    authState.value = "error";
+  }
+}
+
+async function onLoggedIn(): Promise<void> {
+  authState.value = "ready";
+  await loadEvents();
+}
+
+function returnToLogin(): void {
+  events.value = [];
+  authState.value = "login";
+  navigate("/admin");
+}
+
+async function onLogout(): Promise<void> {
+  try {
+    await logout();
+  } catch {
+    // Still drop to the login view locally.
+  }
+  returnToLogin();
+}
+
+onMounted(() => {
+  window.addEventListener(ADMIN_UNAUTHORIZED_EVENT, returnToLogin);
+  void init();
+});
+onUnmounted(() => {
+  window.removeEventListener(ADMIN_UNAUTHORIZED_EVENT, returnToLogin);
+});
 
 const isDesktop = ref(window.matchMedia("(min-width: 960px)").matches);
 window
@@ -56,7 +100,19 @@ function openEvent(event: EventSummary): void {
 </script>
 
 <template>
-  <div class="adm-shell">
+  <LoginPage v-if="authState === 'login'" @logged-in="onLoggedIn" />
+  <main v-else-if="authState !== 'ready'" class="adm-login">
+    <p v-if="authState === 'checking'" class="adm-empty-line">Loading…</p>
+    <template v-else>
+      <p class="adm-error-line" role="alert">
+        Could not reach the server. Check your connection and try again.
+      </p>
+      <button type="button" class="adm-btn-primary" @click="init">
+        Retry
+      </button>
+    </template>
+  </main>
+  <div v-else class="adm-shell">
     <aside class="adm-rail" aria-label="Events">
       <div class="adm-rail-header">
         <span class="adm-wordmark">event-seats</span>
@@ -81,6 +137,9 @@ function openEvent(event: EventSummary): void {
       >
         New event
       </button>
+      <button type="button" class="adm-btn-quiet adm-rail-logout" @click="onLogout">
+        Log out
+      </button>
     </aside>
 
     <main class="adm-main">
@@ -102,6 +161,7 @@ function openEvent(event: EventSummary): void {
           :load-error="loadError"
           @select="openEvent"
           @new-event="navigate('/admin/new')"
+          @logout="onLogout"
         />
         <p v-else class="adm-empty-line adm-desktop-hint">
           Select an event to manage it.

@@ -1,20 +1,19 @@
 import { computed, ref, type Ref } from "vue";
 import { ApiError } from "../../shared/http";
 import type { EventSummary } from "../events/types";
-import { cancelRegistration, signupForEvent } from "./api";
+import { sendCancelLink, signupForEvent } from "./api";
 import type { Registration, SignupNotice, SignupPayload } from "./types";
 
 interface UseRegistrationsOptions {
   selectedEvent: Ref<EventSummary | null>;
   registrations: Ref<Registration[]>;
   reloadEvent: (eventId: number) => Promise<void>;
-  onSeatReleased: (eventId: number) => void;
 }
 
 export function useRegistrations(options: UseRegistrationsOptions) {
   const signingUp = ref(false);
   const signupNotice = ref<SignupNotice | null>(null);
-  const cancellingId = ref<number | null>(null);
+  const sendingCancelLink = ref(false);
   const cancelError = ref<string | null>(null);
 
   const confirmedRegistrations = computed(() =>
@@ -76,37 +75,39 @@ export function useRegistrations(options: UseRegistrationsOptions) {
     }
   }
 
-  async function cancelSeat(reg: Registration): Promise<boolean> {
-    const event = options.selectedEvent.value;
-    if (!event) return false;
-    cancellingId.value = reg.id;
+  // Public cancel flow: ask for the signup email and email a one-time
+  // cancel link. The endpoint always answers 202, so the only failure we
+  // can surface is a network error. No token is ever stored or logged.
+  async function requestCancelLink(
+    reg: Registration,
+    email: string,
+  ): Promise<boolean> {
+    sendingCancelLink.value = true;
     cancelError.value = null;
     try {
-      await cancelRegistration(reg.id);
-      await options.reloadEvent(event.id);
-      options.onSeatReleased(event.id);
+      await sendCancelLink(reg.id, email.trim());
       return true;
     } catch (err) {
       cancelError.value =
         err instanceof ApiError || err instanceof Error
           ? err.message
-          : "Cancel failed";
+          : "Could not send the cancel link";
       return false;
     } finally {
-      cancellingId.value = null;
+      sendingCancelLink.value = false;
     }
   }
 
   return {
     signingUp,
     signupNotice,
-    cancellingId,
+    sendingCancelLink,
     cancelError,
     confirmedRegistrations,
     pastRegistrations,
     clearNotice,
     clearCancelError,
     submitSignup,
-    cancelSeat,
+    requestCancelLink,
   };
 }

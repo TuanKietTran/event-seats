@@ -14,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [event: EventSummary];
   newEvent: [];
+  logout: [];
 }>();
 
 const segment = ref(0);
@@ -28,7 +29,12 @@ const visibleEvents = computed(() =>
 <template>
   <div class="adm-page">
     <header class="adm-page-header">
-      <span class="adm-meta">Admin</span>
+      <div class="adm-page-header-row">
+        <span class="adm-meta">Admin</span>
+        <button type="button" class="adm-btn-quiet" @click="emit('logout')">
+          Log out
+        </button>
+      </div>
       <h1 class="adm-display-title">Events</h1>
     </header>
 

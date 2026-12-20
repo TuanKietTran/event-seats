@@ -32,7 +32,7 @@ func TestFIFOPromotionViaQueue(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	store := registration.NewStore(pool)
-	q, err := queue.NewQueue(ctx, pool, store, slog.Default())
+	q, err := queue.NewQueue(ctx, pool, store, nil, slog.Default())
 	if err != nil {
 		t.Fatalf("new queue: %v", err)
 	}

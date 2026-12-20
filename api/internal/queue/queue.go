@@ -11,12 +11,15 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 
+	"github.com/TuanKietTran/event-seats/api/internal/mail"
 	"github.com/TuanKietTran/event-seats/api/internal/registration"
 )
 
 // Store is the storage backend the queue workers need.
 type Store interface {
 	PromoteNext(ctx context.Context, eventID int64) (bool, error)
+	Registration(ctx context.Context, id int64) (*registration.Registration, error)
+	FetchEvent(ctx context.Context, id int64) (registration.Event, error)
 }
 
 // Queue owns the River client for this service.
@@ -30,7 +33,7 @@ const riverMigrationLockID int64 = 874321902
 // NewQueue runs River's schema migrations (serialized with a Postgres advisory
 // lock so concurrent startups do not race on DDL) and builds the River client
 // with the saga workers registered.
-func NewQueue(ctx context.Context, pool *pgxpool.Pool, store Store, logger *slog.Logger) (*Queue, error) {
+func NewQueue(ctx context.Context, pool *pgxpool.Pool, store Store, sender mail.Sender, logger *slog.Logger) (*Queue, error) {
 	driver := riverpgxv5.New(pool)
 
 	lockConn, err := pool.Acquire(ctx)
@@ -55,7 +58,7 @@ func NewQueue(ctx context.Context, pool *pgxpool.Pool, store Store, logger *slog
 	}
 
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &notifyWorker{})
+	river.AddWorker(workers, &notifyWorker{store: store, mail: sender})
 	river.AddWorker(workers, &seatReleasedWorker{store: store})
 	river.AddWorker(workers, &promotedWorker{})
 

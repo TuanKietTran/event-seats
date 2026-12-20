@@ -19,8 +19,22 @@ func (s *Store) Cancel(ctx context.Context, id int64) (*Registration, bool, erro
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	reg, changed, err := s.cancelTx(ctx, tx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, false, err
+	}
+	return reg, changed, nil
+}
+
+// cancelTx is Cancel inside a caller-owned transaction, so the cancel-link
+// confirm can consume its token and cancel atomically.
+func (s *Store) cancelTx(ctx context.Context, tx pgx.Tx, id int64) (*Registration, bool, error) {
+
 	var eventID int64
-	err = tx.QueryRow(ctx, `SELECT event_id FROM registrations WHERE id = $1`, id).Scan(&eventID)
+	err := tx.QueryRow(ctx, `SELECT event_id FROM registrations WHERE id = $1`, id).Scan(&eventID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, ErrRegistrationNotFound
 	}
@@ -39,9 +53,6 @@ func (s *Store) Cancel(ctx context.Context, id int64) (*Registration, bool, erro
 	}
 
 	if reg.Status == Cancelled {
-		if err := tx.Commit(ctx); err != nil {
-			return nil, false, err
-		}
 		return reg, false, nil
 	}
 	if !CanTransition(reg.Status, Cancelled) {
@@ -63,9 +74,6 @@ func (s *Store) Cancel(ctx context.Context, id int64) (*Registration, bool, erro
 		if err != nil {
 			return nil, false, err
 		}
-		if err := tx.Commit(ctx); err != nil {
-			return nil, false, err
-		}
 		return cur, false, nil
 	}
 	reg.Status = Cancelled
@@ -81,9 +89,6 @@ func (s *Store) Cancel(ctx context.Context, id int64) (*Registration, bool, erro
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, false, err
-	}
 	return reg, true, nil
 }
 

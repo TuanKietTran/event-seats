@@ -9,6 +9,18 @@ export class ApiError extends Error {
   }
 }
 
+// Fired when an /api write made from the admin UI gets a 401 (session
+// expired or revoked); AdminApp listens and returns to the login view.
+export const ADMIN_UNAUTHORIZED_EVENT = "admin-unauthorized";
+
+function isAdminWrite(url: string, init?: RequestInit): boolean {
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD") return false;
+  if (!url.startsWith("/api/") || url.startsWith("/api/admin/")) return false;
+  const path = window.location.pathname;
+  return path === "/admin" || path.startsWith("/admin/");
+}
+
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: {
@@ -22,6 +34,9 @@ export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
 
   if (!res.ok) {
+    if (res.status === 401 && isAdminWrite(url, init)) {
+      window.dispatchEvent(new Event(ADMIN_UNAUTHORIZED_EVENT));
+    }
     const kind = typeof data.error === "string" ? data.error : "error";
     const message =
       typeof data.message === "string" ? data.message : res.statusText;

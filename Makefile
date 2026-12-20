@@ -18,7 +18,7 @@ DEV_DATABASE_URL := postgres://postgres:pw@127.0.0.1:$(DEV_DB_PORT)/seats?sslmod
 
 WEB_STAMP := web/node_modules/.npm-ci.stamp
 
-.PHONY: help check-versions check-node dev seed build build-web embed-web build-api docker lint lint-api lint-golangci lint-web test test-api db-down clean
+.PHONY: help check-versions check-node dev seed build build-web embed-web build-api docker lint lint-api lint-golangci lint-web test test-api db-down clean live-check
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -164,3 +164,6 @@ db-down: ## Stop and remove the local dev Postgres container
 clean: ## Remove build outputs and embedded web assets
 	rm -rf bin web/dist
 	@find api/internal/webui/dist -mindepth 1 ! -name '.gitkeep' -delete
+
+live-check: ## Live-check a deployed instance (env: BASE_URL, ADMIN_PASSWORD, MAILPIT_URL, MAILPIT_USER, MAILPIT_PASS)
+	node scripts/live-check/live-check.mjs

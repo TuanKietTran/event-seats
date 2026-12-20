@@ -17,6 +17,12 @@ export interface Registration {
   cancelled_at: string | null;
 }
 
+export interface CancelLinkInfo {
+  event_title: string;
+  name: string;
+  status: RegistrationStatus;
+}
+
 export interface SignupPayload {
   name: string;
   email: string;

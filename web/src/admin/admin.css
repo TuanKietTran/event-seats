@@ -14,6 +14,35 @@
   min-width: 0;
 }
 
+/* Login */
+.adm-login {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 358px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 48px) 16px 48px;
+}
+
+.adm-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.adm-page-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adm-rail-logout {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
 /* Typography */
 .adm-meta {
   font-size: 12px;

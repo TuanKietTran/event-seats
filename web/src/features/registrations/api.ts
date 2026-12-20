@@ -1,5 +1,9 @@
 import { request } from "../../shared/http";
-import type { Registration, SignupPayload } from "./types";
+import type {
+  CancelLinkInfo,
+  Registration,
+  SignupPayload,
+} from "./types";
 
 export async function signupForEvent(
   eventId: number,
@@ -17,4 +21,34 @@ export async function cancelRegistration(
   return request<Registration>(`/api/registrations/${registrationId}/cancel`, {
     method: "POST",
   });
+}
+
+// Public flow: the API always answers 202 so it cannot enumerate
+// registrations; callers must not show email-specific errors.
+export async function sendCancelLink(
+  registrationId: number,
+  email: string,
+): Promise<void> {
+  await request<{ status: string }>(
+    `/api/registrations/${registrationId}/cancel-link`,
+    {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    },
+  );
+}
+
+export async function fetchCancelLink(
+  token: string,
+): Promise<CancelLinkInfo> {
+  return request<CancelLinkInfo>(
+    `/api/cancel-link/${encodeURIComponent(token)}`,
+  );
+}
+
+export async function confirmCancelLink(token: string): Promise<Registration> {
+  return request<Registration>(
+    `/api/cancel-link/${encodeURIComponent(token)}/confirm`,
+    { method: "POST" },
+  );
 }
