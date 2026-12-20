@@ -2,6 +2,7 @@ package registration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -51,6 +52,22 @@ func (s *Store) UpdateEvent(ctx context.Context, eventID int64, patch EventPatch
 		capacity := *patch.Capacity
 		patchCapacity = &capacity
 	}
+	var patchFlowSteps []byte
+	if patch.FlowSteps != nil {
+		flowSteps, err := ValidateFlowSteps(*patch.FlowSteps)
+		if err != nil {
+			return EventSummary{}, err
+		}
+		if len(flowSteps) == 0 {
+			patchFlowSteps = []byte("[]")
+		} else {
+			data, err := json.Marshal(flowSteps)
+			if err != nil {
+				return EventSummary{}, fmt.Errorf("%w: flow_steps: %v", ErrInvalidInput, err)
+			}
+			patchFlowSteps = data
+		}
+	}
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -90,7 +107,7 @@ func (s *Store) UpdateEvent(ctx context.Context, eventID int64, patch EventPatch
 		return EventSummary{}, err
 	}
 
-	updated, err := applyEventPatchTx(ctx, tx, ev.ID, patchTitle, patchStartsAt, patchCapacity, seating)
+	updated, err := applyEventPatchTx(ctx, tx, ev.ID, patchTitle, patchStartsAt, patchCapacity, seating, patchFlowSteps)
 	if err != nil {
 		return EventSummary{}, err
 	}
@@ -124,7 +141,7 @@ func (s *Store) UpdateEvent(ctx context.Context, eventID int64, patch EventPatch
 
 // applyEventPatchTx writes the changes and returns the event as it is now. A
 // nil argument leaves that column alone.
-func applyEventPatchTx(ctx context.Context, tx pgx.Tx, id int64, patchTitle *string, patchStartsAt *time.Time, patchCapacity *int, seating layout) (Event, error) {
+func applyEventPatchTx(ctx context.Context, tx pgx.Tx, id int64, patchTitle *string, patchStartsAt *time.Time, patchCapacity *int, seating layout, patchFlowSteps []byte) (Event, error) {
 	var ev Event
 	err := tx.QueryRow(ctx, `
 		UPDATE events
@@ -134,12 +151,13 @@ func applyEventPatchTx(ctx context.Context, tx pgx.Tx, id int64, patchTitle *str
 		    kind = $5,
 		    seats_per_row = $6,
 		    row_labels = $7,
-		    aisle_after = $8
+		    aisle_after = $8,
+		    flow_steps = COALESCE($9, flow_steps)
 		WHERE id = $1
 		RETURNING `+eventColumns,
-		id, patchTitle, patchStartsAt, patchCapacity, seating.kind, seating.seatsPerRow, seating.rowLabels, seating.aisleAfter,
+		id, patchTitle, patchStartsAt, patchCapacity, seating.kind, seating.seatsPerRow, seating.rowLabels, seating.aisleAfter, patchFlowSteps,
 	).Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter)
+		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
 	if err != nil {
 		return Event{}, err
 	}

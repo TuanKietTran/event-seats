@@ -20,13 +20,14 @@ func (h *handler) listEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 type createEventRequest struct {
-	Title       string    `json:"title"`
-	StartsAt    time.Time `json:"starts_at"`
-	Capacity    int       `json:"capacity"`
-	Kind        string    `json:"kind"`
-	SeatsPerRow *int      `json:"seats_per_row"`
-	RowLabels   *string   `json:"row_labels"`
-	AisleAfter  *int      `json:"aisle_after"`
+	Title       string                  `json:"title"`
+	StartsAt    time.Time               `json:"starts_at"`
+	Capacity    int                     `json:"capacity"`
+	Kind        string                  `json:"kind"`
+	SeatsPerRow *int                    `json:"seats_per_row"`
+	RowLabels   *string                 `json:"row_labels"`
+	AisleAfter  *int                    `json:"aisle_after"`
+	FlowSteps   []registration.FlowStep `json:"flow_steps,omitempty"`
 }
 
 // createOptions maps the request fields onto the store options, leaving an
@@ -36,6 +37,9 @@ func (r createEventRequest) createOptions() registration.CreateOptions {
 		Kind:        registration.Kind(r.Kind),
 		SeatsPerRow: r.SeatsPerRow,
 		AisleAfter:  r.AisleAfter,
+	}
+	if r.FlowSteps != nil {
+		opts.FlowSteps = r.FlowSteps
 	}
 	if r.RowLabels != nil {
 		label := registration.RowLabels(*r.RowLabels)
@@ -67,12 +71,13 @@ func (h *handler) createEvent(w http.ResponseWriter, r *http.Request) {
 // updateEventRequest is the organizer edit. `kind` is not a field on purpose:
 // decodeJSON rejects it as an unknown field, so the event type cannot change.
 type updateEventRequest struct {
-	Title       *string    `json:"title"`
-	StartsAt    *time.Time `json:"starts_at"`
-	Capacity    *int       `json:"capacity"`
-	SeatsPerRow *int       `json:"seats_per_row"`
-	RowLabels   *string    `json:"row_labels"`
-	AisleAfter  *int       `json:"aisle_after"`
+	Title       *string                  `json:"title"`
+	StartsAt    *time.Time               `json:"starts_at"`
+	Capacity    *int                     `json:"capacity"`
+	SeatsPerRow *int                     `json:"seats_per_row"`
+	RowLabels   *string                  `json:"row_labels"`
+	AisleAfter  *int                     `json:"aisle_after"`
+	FlowSteps   *[]registration.FlowStep `json:"flow_steps"`
 }
 
 func (r updateEventRequest) patch() registration.EventPatch {
@@ -82,6 +87,7 @@ func (r updateEventRequest) patch() registration.EventPatch {
 		Capacity:    r.Capacity,
 		SeatsPerRow: r.SeatsPerRow,
 		AisleAfter:  r.AisleAfter,
+		FlowSteps:   r.FlowSteps,
 	}
 	if r.RowLabels != nil {
 		label := registration.RowLabels(*r.RowLabels)

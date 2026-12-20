@@ -11,7 +11,7 @@ import (
 )
 
 // eventColumns lists the event columns every event read returns, in scan order.
-const eventColumns = `id, title, starts_at, capacity, created_at, kind, seats_per_row, row_labels, aisle_after`
+const eventColumns = `id, title, starts_at, capacity, created_at, kind, seats_per_row, row_labels, aisle_after, flow_steps`
 
 // ListEvents returns all events with live confirmed and waitlisted counts.
 func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
@@ -37,6 +37,7 @@ func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
 		if err := rows.Scan(
 			&es.ID, &es.Title, &es.StartsAt, &es.Capacity, &es.CreatedAt,
 			&es.Kind, &es.SeatsPerRow, &es.RowLabels, &es.AisleAfter,
+			(*flowStepsRaw)(&es.FlowSteps),
 			&es.ConfirmedCount, &es.WaitlistedCount,
 		); err != nil {
 			return nil, err
@@ -69,14 +70,19 @@ func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Tim
 		return EventSummary{}, err
 	}
 
+	flowSteps, err := ValidateFlowSteps(opts.FlowSteps)
+	if err != nil {
+		return EventSummary{}, err
+	}
+
 	var ev Event
 	err = s.pool.QueryRow(ctx, `
-		INSERT INTO events (title, starts_at, capacity, kind, seats_per_row, row_labels, aisle_after)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO events (title, starts_at, capacity, kind, seats_per_row, row_labels, aisle_after, flow_steps)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+eventColumns,
-		title, startsAt.UTC(), capacity, seating.kind, seating.seatsPerRow, seating.rowLabels, seating.aisleAfter,
+		title, startsAt.UTC(), capacity, seating.kind, seating.seatsPerRow, seating.rowLabels, seating.aisleAfter, flowStepsParam(flowSteps),
 	).Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter)
+		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
 	if err != nil {
 		return EventSummary{}, err
 	}
@@ -154,7 +160,7 @@ func fetchEvent(ctx context.Context, q pgxRunner, id int64) (Event, error) {
 		FROM events
 		WHERE id = $1`, id).
 		Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-			&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter)
+			&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, ErrEventNotFound
 	}
@@ -172,7 +178,7 @@ func fetchEventForUpdate(ctx context.Context, tx pgx.Tx, id int64) (Event, error
 		WHERE id = $1
 		FOR UPDATE`, id).
 		Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-			&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter)
+			&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, ErrEventNotFound
 	}
