@@ -68,6 +68,7 @@ type Registration struct {
 	Name             string     `json:"name"`
 	Email            string     `json:"email"`
 	Status           Status     `json:"status"`
+	Seat             *string    `json:"seat,omitempty"`
 	WaitlistPosition *int       `json:"waitlist_position,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	CancelledAt      *time.Time `json:"cancelled_at"`
