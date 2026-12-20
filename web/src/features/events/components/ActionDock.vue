@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { serverUnreachable } from "../../../shared/offline";
 import type { EventSummary } from "../types";
 
 const props = defineProps<{
@@ -84,6 +85,7 @@ const showDesktopCta = computed(() =>
         v-if="!event.is_past"
         type="button"
         class="btn-primary dock-cta"
+        :disabled="serverUnreachable"
         @click="emit('openSignup')"
       >
         {{ ctaLabel }}

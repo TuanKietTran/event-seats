@@ -126,6 +126,12 @@ func spaHandler(webFS fs.FS) http.HandlerFunc {
 			clean = "index.html"
 		}
 		if info, err := fs.Stat(webFS, clean); err == nil && !info.IsDir() {
+			if clean == `sw.js` {
+				// The worker script itself must revalidate so updates are
+				// picked up promptly; it controls the whole origin.
+				w.Header().Set(`Cache-Control`, `no-cache`)
+				w.Header().Set(`Service-Worker-Allowed`, `/`)
+			}
 			fileServer.ServeHTTP(w, r)
 			return
 		}

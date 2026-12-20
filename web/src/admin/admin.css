@@ -73,6 +73,18 @@
   color: var(--error);
 }
 
+/* Offline banner (shared component, admin placement) */
+.adm-main .adm-offline-banner {
+  margin: 12px 16px 0;
+}
+
+.adm-paused-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
 .adm-secondary-line {
   margin: 0;
   font-size: 14px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverUnreachable } from "../../../shared/offline";
 import { onMounted, ref, useId } from "vue";
 import { defaultStartsAtInput } from "../../../shared/format";
 import type { CreateEventPayload, EventKind } from "../types";
@@ -135,9 +136,16 @@ defineExpose({ reset });
     </p>
 
     <div class="form-actions">
-      <button type="submit" class="btn-primary btn-full" :disabled="creating">
+      <button
+        type="submit"
+        class="btn-primary btn-full"
+        :disabled="creating || serverUnreachable"
+      >
         {{ creating ? "Creating" : "Create event" }}
       </button>
+      <p v-if="serverUnreachable" class="paused-note">
+        Paused while the server is unreachable.
+      </p>
       <button
         type="button"
         class="btn-quiet btn-full"

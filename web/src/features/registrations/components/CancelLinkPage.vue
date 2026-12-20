@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ApiError } from "../../../shared/http";
+import OfflineBanner from "../../../shared/OfflineBanner.vue";
+import {
+  isNetworkError,
+  serverUnreachable,
+  startOfflineWatch,
+} from "../../../shared/offline";
 import { confirmCancelLink, fetchCancelLink } from "../api";
 import type { CancelLinkInfo } from "../types";
 
@@ -27,6 +33,11 @@ function isGone(err: unknown): boolean {
 }
 
 onMounted(() => {
+  startOfflineWatch(() => {
+    if (state.value === "loading" || state.value === "error") {
+      void load();
+    }
+  });
   void load();
 });
 
@@ -39,7 +50,13 @@ async function load() {
     info.value = await fetchCancelLink(token);
     state.value = "ready";
   } catch (err) {
-    state.value = isGone(err) ? "expired" : "error";
+    // Unreachable server: keep waiting with the banner; the offline
+    // watch retries every 15s. No error screen.
+    state.value = isNetworkError(err)
+      ? "loading"
+      : isGone(err)
+        ? "expired"
+        : "error";
   }
 }
 
@@ -50,7 +67,11 @@ async function confirm() {
     await confirmCancelLink(token);
     state.value = "done";
   } catch (err) {
-    state.value = isGone(err) ? "expired" : "error";
+    state.value = isNetworkError(err)
+      ? "ready"
+      : isGone(err)
+        ? "expired"
+        : "error";
   } finally {
     confirming.value = false;
   }
@@ -59,6 +80,7 @@ async function confirm() {
 
 <template>
   <main class="cancel-page">
+    <OfflineBanner />
     <div class="cancel-card" role="status">
       <p v-if="state === 'loading'" class="cancel-line">Loading…</p>
 
@@ -71,11 +93,14 @@ async function confirm() {
         <button
           type="button"
           class="btn-danger btn-full"
-          :disabled="confirming"
+          :disabled="confirming || serverUnreachable"
           @click="confirm"
         >
           {{ confirming ? "Cancelling" : "Confirm cancel" }}
         </button>
+        <p v-if="serverUnreachable" class="paused-note">
+          Paused while the server is unreachable.
+        </p>
       </template>
 
       <template v-else-if="state === 'done'">

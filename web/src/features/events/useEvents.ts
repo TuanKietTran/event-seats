@@ -1,5 +1,13 @@
 import { ref } from "vue";
 import { ApiError } from "../../shared/http";
+import {
+  isNetworkError,
+  loadCopy,
+  markUnreachable,
+  saveCopy,
+  serverUnreachable,
+} from "../../shared/offline";
+import type { EventDetailResponse } from "./types";
 import type { Registration } from "../registrations/types";
 import { createEvent, fetchEventDetail, listEvents } from "./api";
 import type { CreateEventPayload, EventSummary } from "./types";
@@ -40,8 +48,28 @@ export function useEvents() {
       if (idx >= 0) {
         events.value[idx] = detail.event;
       }
+      if (!serverUnreachable.value) {
+        // Keep a local copy for offline use; emails stay out of it.
+        saveCopy(`event:${eventId}`, {
+          event: detail.event,
+          registrations: detail.registrations.map((r) => ({
+            ...r,
+            email: "",
+          })),
+        });
+      }
     } catch (err) {
-      if (!silent) {
+      if (isNetworkError(err)) {
+        const copy = loadCopy<EventDetailResponse>(`event:${eventId}`);
+        if (copy) {
+          selectedEvent.value = copy.data.event;
+          registrations.value = copy.data.registrations;
+          markUnreachable(copy.savedAt);
+        } else {
+          markUnreachable();
+        }
+        pageError.value = null;
+      } else if (!silent) {
         pageError.value =
           err instanceof Error ? err.message : "Failed to load event";
       }
@@ -57,8 +85,7 @@ export function useEvents() {
       loadingEvents.value = true;
       pageError.value = null;
     }
-    try {
-      const list = sortEvents(await listEvents());
+    const applyList = async (list: EventSummary[]) => {
       events.value = list;
       if (!keepSelection || selectedEventId.value === null) {
         selectedEventId.value = list[0]?.id ?? null;
@@ -71,11 +98,33 @@ export function useEvents() {
         selectedEvent.value = null;
         registrations.value = [];
       }
+    };
+    try {
+      const list = sortEvents(await listEvents());
+      if (!serverUnreachable.value) {
+        saveCopy("events", list);
+      }
+      await applyList(list);
       if (silent) {
         pageError.value = null;
       }
     } catch (err) {
-      if (!silent) {
+      if (isNetworkError(err)) {
+        // Server unreachable: show the last good copy (or an empty page)
+        // with the offline banner instead of an error.
+        const copy = loadCopy<EventSummary[]>("events");
+        if (copy) {
+          markUnreachable(copy.savedAt);
+          await applyList(sortEvents(copy.data));
+        } else {
+          markUnreachable();
+          if (events.value.length === 0) {
+            selectedEvent.value = null;
+            registrations.value = [];
+          }
+        }
+        pageError.value = null;
+      } else if (!silent) {
         pageError.value =
           err instanceof Error ? err.message : "Failed to load events";
       }
@@ -102,8 +151,9 @@ export function useEvents() {
       await refreshEvents(true);
       return true;
     } catch (err) {
-      createError.value =
-        err instanceof ApiError || err instanceof Error
+      createError.value = isNetworkError(err)
+        ? "Paused while the server is unreachable."
+        : err instanceof ApiError || err instanceof Error
           ? err.message
           : "Failed to create event";
       return false;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ApiError, request } from "../shared/http";
+import { isNetworkError, serverUnreachable } from "../shared/offline";
 import type { EventSummary, RowLabel } from "../features/events/types";
 import { resolveLayout, seatLabel } from "../features/events/layout";
 import BottomBar from "./components/BottomBar.vue";
@@ -105,7 +106,9 @@ const dirty = computed(
     rowLabels.value !== initialLayout.row_labels,
 );
 
-const canSave = computed(() => dirty.value && !saving.value);
+const canSave = computed(
+  () => dirty.value && !saving.value && !serverUnreachable.value,
+);
 
 async function save(): Promise<void> {
   if (!canSave.value) return;
@@ -131,7 +134,11 @@ async function save(): Promise<void> {
     emit("saved", updated);
     reset();
   } catch (e) {
-    errorText.value = e instanceof ApiError ? e.message : "Save failed";
+    errorText.value = isNetworkError(e)
+      ? null
+      : e instanceof ApiError
+        ? e.message
+        : "Save failed";
   } finally {
     saving.value = false;
   }
@@ -186,6 +193,10 @@ async function save(): Promise<void> {
 
     <p v-if="errorText" class="adm-error-line adm-layout-full" role="alert">
       {{ errorText }}
+    </p>
+
+    <p v-if="serverUnreachable" class="adm-paused-note adm-layout-full">
+      Paused while the server is unreachable.
     </p>
 
     <BottomBar class="adm-layout-full">

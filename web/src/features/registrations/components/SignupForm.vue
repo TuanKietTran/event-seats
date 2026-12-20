@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
+import { serverUnreachable } from "../../../shared/offline";
 import type { EventSummary } from "../../events/types";
 import type { SignupPayload } from "../types";
 
@@ -80,8 +81,15 @@ defineExpose({ clear });
       <span>{{ error }}</span>
     </p>
 
-    <button type="submit" class="btn-primary btn-full" :disabled="signingUp">
+    <button
+      type="submit"
+      class="btn-primary btn-full"
+      :disabled="signingUp || serverUnreachable"
+    >
       {{ buttonLabel }}
     </button>
+    <p v-if="serverUnreachable" class="paused-note">
+      Paused while the server is unreachable.
+    </p>
   </form>
 </template>

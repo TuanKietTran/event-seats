@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { fetchEventDetail } from "../features/events/api";
-import type { EventSummary } from "../features/events/types";
+import type {
+  EventDetailResponse,
+  EventSummary,
+} from "../features/events/types";
+import {
+  isNetworkError,
+  loadCopy,
+  markUnreachable,
+  saveCopy,
+  serverUnreachable,
+} from "../shared/offline";
 import type { Registration } from "../features/registrations/types";
 import { navigate } from "./usePath";
 import DetailsForm from "./DetailsForm.vue";
@@ -30,8 +40,31 @@ async function load(): Promise<void> {
     const detail = await fetchEventDetail(props.eventId);
     event.value = detail.event;
     registrations.value = detail.registrations;
-  } catch {
-    loadFailed.value = true;
+    if (!serverUnreachable.value) {
+      // Keep a local copy for offline use; emails stay out of it.
+      saveCopy(`event:${props.eventId}`, {
+        event: detail.event,
+        registrations: detail.registrations.map((r) => ({
+          ...r,
+          email: "",
+        })),
+      });
+    }
+  } catch (err) {
+    if (isNetworkError(err)) {
+      // Server unreachable: show the last good copy (or the empty page)
+      // with the offline banner instead of an error line.
+      const copy = loadCopy<EventDetailResponse>(`event:${props.eventId}`);
+      if (copy) {
+        event.value = copy.data.event;
+        registrations.value = copy.data.registrations;
+        markUnreachable(copy.savedAt);
+      } else {
+        markUnreachable();
+      }
+    } else {
+      loadFailed.value = true;
+    }
   } finally {
     loading.value = false;
   }
@@ -68,7 +101,11 @@ async function onRegistrationsChanged(): Promise<void> {
     <p v-if="loading" class="adm-secondary-line" style="padding: 12px 16px">
       Loading…
     </p>
-    <p v-else-if="loadFailed" class="adm-error-line" role="alert">
+    <p
+      v-else-if="loadFailed && !serverUnreachable"
+      class="adm-error-line"
+      role="alert"
+    >
       Could not load this event.
     </p>
 

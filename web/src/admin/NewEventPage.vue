@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { createEvent } from "../features/events/api";
 import { ApiError } from "../shared/http";
+import { isNetworkError, serverUnreachable } from "../shared/offline";
 import type { EventKind } from "../features/events/types";
 import { defaultStartsAtInput } from "../shared/format";
 import { localInputToIso } from "./datetime";
@@ -32,7 +33,8 @@ const canCreate = computed(
   () =>
     title.value.trim().length > 0 &&
     localInputToIso(startsLocal.value) !== "" &&
-    capacity.value >= 1,
+    capacity.value >= 1 &&
+    !serverUnreachable.value,
 );
 
 async function create(): Promise<void> {
@@ -53,8 +55,11 @@ async function create(): Promise<void> {
     emit("created", created.id);
     navigate(`/admin/events/${created.id}`);
   } catch (e) {
-    errorText.value =
-      e instanceof ApiError ? e.message : "Could not create the event";
+    errorText.value = isNetworkError(e)
+      ? null
+      : e instanceof ApiError
+        ? e.message
+        : "Could not create the event";
   } finally {
     saving.value = false;
   }
@@ -123,6 +128,10 @@ async function create(): Promise<void> {
 
       <p v-if="errorText" class="adm-error-line" role="alert">
         {{ errorText }}
+      </p>
+
+      <p v-if="serverUnreachable" class="adm-paused-note">
+        Paused while the server is unreachable.
       </p>
 
       <BottomBar>

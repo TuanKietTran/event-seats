@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { ApiError } from "../shared/http";
+import OfflineBanner from "../shared/OfflineBanner.vue";
+import { isNetworkError, serverUnreachable } from "../shared/offline";
 import { login } from "./auth";
 
 const emit = defineEmits<{
@@ -25,6 +27,8 @@ async function submit(): Promise<void> {
       error.value = "Wrong password. Try again.";
     } else if (err instanceof ApiError && err.status === 429) {
       error.value = "Too many failed attempts. Wait a bit, then try again.";
+    } else if (isNetworkError(err)) {
+      error.value = "Paused while the server is unreachable.";
     } else if (err instanceof ApiError && err.status === 503) {
       error.value = "Admin login is disabled on this server.";
     } else {
@@ -38,6 +42,7 @@ async function submit(): Promise<void> {
 
 <template>
   <main class="adm-login">
+    <OfflineBanner variant="admin" />
     <header class="adm-page-header">
       <span class="adm-meta">event-seats · Admin</span>
       <h1 class="adm-display-title">Sign in</h1>
@@ -62,10 +67,14 @@ async function submit(): Promise<void> {
       <button
         type="submit"
         class="adm-btn-primary"
-        :disabled="submitting || password === ''"
+        :disabled="submitting || password === '' || serverUnreachable"
       >
         {{ submitting ? "Signing in…" : "Sign in" }}
       </button>
+
+      <p v-if="serverUnreachable" class="adm-paused-note">
+        Paused while the server is unreachable.
+      </p>
     </form>
   </main>
 </template>

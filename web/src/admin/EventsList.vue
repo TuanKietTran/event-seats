@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { serverUnreachable } from "../shared/offline";
 import type { EventSummary } from "../features/events/types";
 import { eventDateLine, eventStatusLine } from "./rowText";
 import AdminEventRow from "./components/AdminEventRow.vue";
@@ -66,9 +67,13 @@ const visibleEvents = computed(() =>
     </div>
 
     <BottomBar>
+      <p v-if="serverUnreachable" class="adm-paused-note">
+        Paused while the server is unreachable.
+      </p>
       <button
         type="button"
         class="adm-btn-primary"
+        :disabled="serverUnreachable"
         @click="emit('newEvent')"
       >
         New event

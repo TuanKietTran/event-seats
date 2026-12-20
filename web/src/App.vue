@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import BottomSheet from "./shared/BottomSheet.vue";
 import { formatShortDate, getInitials } from "./shared/format";
-import { fetchHealth } from "./shared/http";
+import OfflineBanner from "./shared/OfflineBanner.vue";
+import { serverUnreachable, startOfflineWatch } from "./shared/offline";
 import ActionDock from "./features/events/components/ActionDock.vue";
 import EventCreateForm from "./features/events/components/EventCreateForm.vue";
 import EventPicker from "./features/events/components/EventPicker.vue";
@@ -30,7 +31,6 @@ interface ActiveSeat {
 const REFRESH_INTERVAL_MS = 10_000;
 const TOAST_DURATION_MS = 4_000;
 
-const healthy = ref<boolean | null>(null);
 const sheet = ref<SheetKind>("none");
 const eventsSheetCreating = ref(false);
 const railCreating = ref(false);
@@ -65,17 +65,7 @@ const {
   submitCreateEvent,
 } = useEvents();
 
-const {
-  leavingId,
-  waitlistError,
-  waitlistedRegistrations,
-  clearWaitlistError,
-  leaveWaitlist,
-} = useWaitlist({
-  selectedEventId,
-  registrations,
-  reloadEvent: loadEventDetail,
-});
+const { waitlistedRegistrations } = useWaitlist({ registrations });
 
 const {
   signingUp,
@@ -136,23 +126,18 @@ const toastNotice = computed(() => {
   return null;
 });
 
-const seatActionBusy = computed(() => {
-  if (!activeSeat.value) return false;
-  const id = activeSeat.value.reg.id;
-  return leavingId.value === id;
-});
-
 const seatActionLabel = computed(() => {
   if (!activeSeat.value) return "";
-  if (activeSeat.value.isWaitlist) {
-    return seatActionBusy.value ? "Leaving" : "Leave waitlist";
-  }
-  return "Email me a cancel link";
+  return activeSeat.value.isWaitlist
+    ? "Email me a leave link"
+    : "Email me a cancel link";
 });
 
-const seatActionError = computed(() => {
-  if (!activeSeat.value) return null;
-  return activeSeat.value.isWaitlist ? waitlistError.value : cancelError.value;
+const cancelLinkSendLabel = computed(() => {
+  if (sendingCancelLink.value) return "Sending";
+  return activeSeat.value?.isWaitlist
+    ? "Send leave link"
+    : "Send cancel link";
 });
 
 function clearToastTimer() {
@@ -171,20 +156,11 @@ watch(toastNotice, (notice) => {
   }
 });
 
-async function checkHealth() {
-  try {
-    await fetchHealth();
-    healthy.value = true;
-  } catch {
-    healthy.value = false;
-  }
-}
-
 async function runBackgroundRefresh() {
   if (autoRefreshing || document.visibilityState !== "visible") return;
   autoRefreshing = true;
   try {
-    await Promise.all([checkHealth(), refreshEvents(true, true)]);
+    await refreshEvents(true, true);
   } finally {
     autoRefreshing = false;
   }
@@ -253,7 +229,6 @@ function openSignupSheet() {
 
 function openSeatSheet(reg: Registration, isWaitlist: boolean) {
   clearCancelError();
-  clearWaitlistError();
   const seatNumber = isWaitlist
     ? null
     : confirmedRegistrations.value.findIndex((r) => r.id === reg.id) + 1;
@@ -267,7 +242,6 @@ function openSeatSheet(reg: Registration, isWaitlist: boolean) {
 
 async function handleSelectEvent(eventId: number, fromSheet = false) {
   clearNotice();
-  clearWaitlistError();
   clearCancelError();
   if (fromSheet) {
     closeSheet();
@@ -299,25 +273,19 @@ async function handleSignup(payload: SignupPayload, onSuccess: () => void) {
   }
 }
 
-async function handleSeatAction() {
+function handleSeatAction() {
   if (!activeSeat.value) return;
-  const { reg, isWaitlist } = activeSeat.value;
-  if (isWaitlist) {
-    const ok = await leaveWaitlist(reg);
-    if (ok) {
-      closeSheet();
-    }
-  } else {
-    // Ask for the signup email and send a one-time cancel link instead of
-    // cancelling directly (the public UI has no admin cookie).
-    if (signupNotice.value?.kind === "err") {
-      clearNotice();
-    }
-    cancelLinkSent.value = false;
-    cancelLinkEmail.value = "";
-    activeSeat.value = { reg, seatNumber: null, isWaitlist: false };
-    sheet.value = "cancel-link";
+  // Ask for the signup email and send a one-time cancel link instead of
+  // cancelling directly (the public UI has no admin cookie). This covers
+  // confirmed seats and waitlist entries alike; activeSeat is kept as-is
+  // so the sheet wording matches.
+  if (signupNotice.value?.kind === "err") {
+    clearNotice();
   }
+  clearCancelError();
+  cancelLinkSent.value = false;
+  cancelLinkEmail.value = "";
+  sheet.value = "cancel-link";
 }
 
 function openRailCreate() {
@@ -331,7 +299,7 @@ function closeRailCreate() {
 }
 
 onMounted(() => {
-  void checkHealth();
+  startOfflineWatch(() => void refreshEvents(true, true));
   void refreshEvents(false);
   startRefreshTimer();
   document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -395,12 +363,13 @@ onUnmounted(() => {
 
     <main class="content">
       <div class="content-stack">
-        <div v-if="healthy === false" class="offline-banner" role="status">
-          <span class="status-dot-err" aria-hidden="true" />
-          <span>Can't reach the server</span>
-        </div>
+        <OfflineBanner />
 
-        <p v-if="pageError" class="form-error" role="alert">
+        <p
+          v-if="pageError && !serverUnreachable"
+          class="form-error"
+          role="alert"
+        >
           <span class="status-dot-err" aria-hidden="true" />
           <span>{{ pageError }}</span>
         </p>
@@ -591,22 +560,20 @@ onUnmounted(() => {
         <button
           type="button"
           class="btn-danger btn-full"
-          :disabled="seatActionBusy"
+          :disabled="serverUnreachable"
           @click="handleSeatAction"
         >
           {{ seatActionLabel }}
         </button>
-
-        <p v-if="seatActionError" class="form-error" role="alert">
-          <span class="status-dot-err" aria-hidden="true" />
-          <span>{{ seatActionError }}</span>
+        <p v-if="serverUnreachable" class="paused-note">
+          Paused while the server is unreachable.
         </p>
       </div>
     </BottomSheet>
 
     <BottomSheet
       :open="sheet === 'cancel-link' && activeSeat !== null"
-      title="Email me a cancel link"
+      :title="seatActionLabel"
       :subtitle="activeSeat?.reg.name ?? ''"
       @close="closeSheet"
     >
@@ -648,10 +615,13 @@ onUnmounted(() => {
           <button
             type="submit"
             class="btn-primary btn-full"
-            :disabled="sendingCancelLink"
+            :disabled="sendingCancelLink || serverUnreachable"
           >
-            {{ sendingCancelLink ? "Sending" : "Send cancel link" }}
+            {{ cancelLinkSendLabel }}
           </button>
+          <p v-if="serverUnreachable" class="paused-note">
+            Paused while the server is unreachable.
+          </p>
         </form>
       </div>
     </BottomSheet>

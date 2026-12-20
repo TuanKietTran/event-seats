@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ApiError } from "../shared/http";
+import { isNetworkError, serverUnreachable } from "../shared/offline";
 import { cancelRegistration } from "../features/registrations/api";
 import type { EventSummary } from "../features/events/types";
 import type { Registration } from "../features/registrations/types";
@@ -106,7 +107,7 @@ const selectedStatusLine = computed(() => {
 
 async function cancelSeat(): Promise<void> {
   const reg = selected.value;
-  if (!reg || cancelling.value) return;
+  if (!reg || cancelling.value || serverUnreachable.value) return;
   cancelling.value = true;
   cancelError.value = null;
   try {
@@ -114,8 +115,9 @@ async function cancelSeat(): Promise<void> {
     selected.value = null;
     emit("changed");
   } catch (e) {
-    cancelError.value =
-      e instanceof ApiError
+    cancelError.value = isNetworkError(e)
+      ? null
+      : e instanceof ApiError
         ? e.message
         : kind.value === "seated"
           ? "Could not cancel the seat"
@@ -178,10 +180,14 @@ async function cancelSeat(): Promise<void> {
           {{ cancelError }}
         </p>
 
+        <p v-if="serverUnreachable" class="adm-paused-note">
+          Paused while the server is unreachable.
+        </p>
+
         <button
           type="button"
           class="adm-btn-danger"
-          :disabled="cancelling"
+          :disabled="cancelling || serverUnreachable"
           @click="cancelSeat"
         >
           {{ kind === "seated" ? "Cancel seat" : "Cancel place" }}
