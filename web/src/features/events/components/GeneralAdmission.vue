@@ -1,17 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type { Registration } from "../../registrations/types";
+import type { PublicRegistration } from "../../registrations/types";
 import type { EventSummary } from "../types";
 import CapacityMeter from "./CapacityMeter.vue";
 
 defineProps<{
   event: EventSummary;
-  confirmed: Registration[];
-  waitlisted: Registration[];
-}>();
-
-const emit = defineEmits<{
-  select: [payload: { registration: Registration; isWaitlist: boolean }];
+  confirmed: PublicRegistration[];
+  waitlisted: PublicRegistration[];
 }>();
 
 const tab = ref<"confirmed" | "waitlist">("confirmed");
@@ -55,38 +51,20 @@ function switchTab(next: "confirmed" | "waitlist") {
     </div>
 
     <div v-if="tab === 'confirmed'" class="people-list">
-      <button
-        v-for="(reg, idx) in confirmed"
-        :key="reg.id"
-        type="button"
+      <div
+        v-for="(_reg, idx) in confirmed"
+        :key="`place-${idx}`"
         class="waitlist-row"
-        :aria-label="`Place ${idx + 1}, ${reg.name}, confirmed. Manage`"
-        @click="emit('select', { registration: reg, isWaitlist: false })"
+        role="img"
+        :aria-label="`Place ${idx + 1}, taken`"
       >
         <span class="keycap keycap-place mono" aria-hidden="true">
           {{ idx + 1 }}
         </span>
-
         <span class="waitlist-row-text">
-          <span class="waitlist-row-name">{{ reg.name }}</span>
-          <span class="waitlist-row-email">{{ reg.email }}</span>
+          <span class="waitlist-row-name">Place taken</span>
         </span>
-
-        <svg
-          class="waitlist-row-chevron"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </button>
+      </div>
 
       <p v-if="confirmed.length === 0" class="empty-line">
         No confirmed places yet
@@ -95,38 +73,20 @@ function switchTab(next: "confirmed" | "waitlist") {
 
     <template v-else>
       <div class="people-list">
-        <button
-          v-for="reg in waitlisted"
-          :key="reg.id"
-          type="button"
+        <div
+          v-for="(reg, idx) in waitlisted"
+          :key="`wait-${idx}`"
           class="waitlist-row"
-          :aria-label="`Waitlist position ${reg.waitlist_position ?? ''}, ${reg.name}. Manage`"
-          @click="emit('select', { registration: reg, isWaitlist: true })"
+          role="img"
+          :aria-label="`Waitlist position ${reg.waitlist_position ?? idx + 1}`"
         >
           <span class="keycap mono" aria-hidden="true">
-            {{ reg.waitlist_position ?? "" }}
+            {{ reg.waitlist_position ?? idx + 1 }}
           </span>
-
           <span class="waitlist-row-text">
-            <span class="waitlist-row-name">{{ reg.name }}</span>
-            <span class="waitlist-row-email">{{ reg.email }}</span>
+            <span class="waitlist-row-name">On the waitlist</span>
           </span>
-
-          <svg
-            class="waitlist-row-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
+        </div>
 
         <p v-if="waitlisted.length === 0" class="empty-line">
           Nobody on the waitlist

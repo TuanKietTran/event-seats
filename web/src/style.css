@@ -1469,3 +1469,8 @@ button:active:not(:disabled) {
   line-height: 20px;
   color: var(--text-secondary);
 }
+
+.cancel-hint {
+  margin: 0;
+  text-align: center;
+}

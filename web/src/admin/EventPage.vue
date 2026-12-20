@@ -29,7 +29,8 @@ async function load(): Promise<void> {
   try {
     const detail = await fetchEventDetail(props.eventId);
     event.value = detail.event;
-    registrations.value = detail.registrations;
+    // The admin session cookie makes the API return the full records.
+    registrations.value = detail.registrations as Registration[];
   } catch {
     loadFailed.value = true;
   } finally {

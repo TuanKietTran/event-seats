@@ -109,8 +109,10 @@ function findCancelUrl(body) {
   return m ? { url: m[0], token: m[1] } : null;
 }
 
+const tokens = new Map();
+
 async function registrationStatus(id) {
-  const r = await api('GET', '/api/registrations/' + id);
+  const r = await api('GET', '/api/registrations/' + id, { headers: { 'x-registration-token': tokens.get(id) || '' } });
   expect(r.status === 200, 'get registration status ' + r.status);
   return r.json && r.json.status;
 }
@@ -180,7 +182,21 @@ async function main() {
     expect(r.status === 201, 'status ' + r.status + ', want 201');
     regId = r.json && r.json.id;
     expect(regId, 'response has no registration id');
+    expect(r.json.access_token, 'signup response has no access_token');
+    tokens.set(regId, r.json.access_token);
     expect(ACTIVE.has(r.json.status), 'status ' + r.json.status + ', want active');
+  });
+
+  await step('privacy-anonymous-sees-no-names-or-ids', async () => {
+    expect(eventId && regId, 'no event or registration');
+    const d = await api('GET', '/api/events/' + eventId);
+    expect(d.status === 200, 'event detail status ' + d.status);
+    const list = JSON.stringify((d.json && d.json.registrations) || []);
+    expect(!/Live Check|@|"email"|"name"|"id"/.test(list), 'public registrations leak personal data or ids');
+    const noToken = await api('GET', '/api/registrations/' + regId);
+    expect(noToken.status === 404, 'registration without token: status ' + noToken.status + ', want 404');
+    const wrong = await api('GET', '/api/registrations/' + regId, { headers: { 'x-registration-token': 'wrong' } });
+    expect(wrong.status === 404, 'registration with wrong token: status ' + wrong.status + ', want 404');
   });
 
   await step('anonymous-cancel-401-still-active', async () => {
@@ -273,6 +289,7 @@ async function main() {
     expect(signup.status === 201, 'signup status ' + signup.status + ', want 201');
     const id2 = signup.json && signup.json.id;
     expect(id2, 'signup response has no registration id');
+    tokens.set(id2, signup.json.access_token);
     const r = await api('POST', '/api/registrations/' + id2 + '/cancel', { cookie });
     expect(r.status === 200, 'cancel status ' + r.status + ', want 200');
     const status = await registrationStatus(id2);

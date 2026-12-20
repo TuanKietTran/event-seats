@@ -135,3 +135,39 @@ func (h *handler) confirmCancelLink(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, reg)
 }
+
+// requestCancelLinkByEvent is the public "email me a cancel link" entry: the
+// visitor names the event and the signup email, never a registration id. Like
+// requestCancelLink it always answers 202.
+func (h *handler) requestCancelLinkByEvent(w http.ResponseWriter, r *http.Request) {
+	accepted := func() {
+		writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})
+	}
+	if !h.cancelLimiter.allow(clientIP(r), time.Now()) {
+		accepted()
+		return
+	}
+	eventID, err := strconv.ParseInt(chi.URLParam(r, "eventID"), 10, 64)
+	if err != nil || eventID <= 0 || h.store == nil {
+		accepted()
+		return
+	}
+	var req cancelLinkRequest
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req)
+
+	token, storedEmail, created, err := h.store.RequestCancelLinkByEmail(r.Context(), eventID, req.Email, h.cancelLinkTTL)
+	if err != nil {
+		slog.Error("request cancel link by event", "event_id", eventID, "error", err)
+		accepted()
+		return
+	}
+	if created {
+		link := h.publicBaseURL + "/cancel?token=" + url.QueryEscape(token)
+		text := "Use this link to cancel your seat:\n\n" + link +
+			"\n\nThe link works once and expires soon. If you did not ask for it, ignore this email.\n"
+		if err := h.mail.Send(r.Context(), storedEmail, "Cancel your seat", text); err != nil && !errors.Is(err, mail.ErrDisabled) {
+			slog.Error("send cancel link", "event_id", eventID, "error", err)
+		}
+	}
+	accepted()
+}

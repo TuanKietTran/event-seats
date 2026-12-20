@@ -91,6 +91,15 @@ func (h *adminHandler) requireAdmin(next http.Handler) http.Handler {
 	})
 }
 
+// isAdmin reports whether the request carries a valid admin session cookie.
+func (h *adminHandler) isAdmin(r *http.Request) bool {
+	if h == nil || h.auth == nil {
+		return false
+	}
+	cookie, err := r.Cookie(adminauth.CookieName)
+	return err == nil && h.auth.Valid(cookie.Value, nowFn())
+}
+
 // SignedCookie issues a valid session cookie value for the given password
 // and expiry. It exists so tests can craft valid-but-expired cookies.
 func SignedCookie(password string, expiry time.Time) (string, error) {

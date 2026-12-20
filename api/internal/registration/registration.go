@@ -71,6 +71,30 @@ type Registration struct {
 	WaitlistPosition *int       `json:"waitlist_position,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	CancelledAt      *time.Time `json:"cancelled_at"`
+
+	// AccessToken is returned once, by Signup, and never stored in the clear.
+	AccessToken string `json:"access_token,omitempty"`
+}
+
+// PublicRegistration is all an anonymous visitor may learn about someone
+// else's registration: that a seat is taken or a waitlist place is held. No
+// name, email or id, so people cannot be identified or enumerated.
+type PublicRegistration struct {
+	Status           Status `json:"status"`
+	WaitlistPosition *int   `json:"waitlist_position,omitempty"`
+}
+
+// Public reduces registrations to what anonymous callers may see: only
+// active ones (confirmed, promoted, waitlisted), in the same order.
+func Public(regs []Registration) []PublicRegistration {
+	out := make([]PublicRegistration, 0, len(regs))
+	for _, r := range regs {
+		switch r.Status {
+		case Confirmed, Promoted, Waitlisted:
+			out = append(out, PublicRegistration{Status: r.Status, WaitlistPosition: r.WaitlistPosition})
+		}
+	}
+	return out
 }
 
 // Event is a signup target with a seat budget.

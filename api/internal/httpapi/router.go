@@ -57,6 +57,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		cancelLimiter: newIPLimiter(10, time.Minute),
 	}
 	ah := newAdminHandler(admin)
+	h.admin = ah
 
 	r.Route("/api", func(api chi.Router) {
 		api.Get("/health", Health(pool, queueStarted))
@@ -70,6 +71,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		api.With(ah.requireAdmin).Patch("/events/{eventID}", h.updateEvent)
 		api.Get("/events/{eventID}", h.getEvent)
 		api.Post("/events/{eventID}/registrations", h.signup)
+		api.Post("/events/{eventID}/cancel-link", h.requestCancelLinkByEvent)
 		api.Get("/registrations/{registrationID}", h.getRegistration)
 		api.With(ah.requireAdmin).Post("/registrations/{registrationID}/cancel", h.cancelRegistration)
 		api.Post("/registrations/{registrationID}/cancel-link", h.requestCancelLink)
@@ -93,6 +95,7 @@ type handler struct {
 	publicBaseURL string
 	cancelLinkTTL time.Duration
 	cancelLimiter *ipLimiter
+	admin         *adminHandler
 }
 
 func parseIDParam(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {

@@ -1,22 +1,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { getFirstName, getInitials } from "../../../shared/format";
-import type { Registration } from "../../registrations/types";
+import type { PublicRegistration } from "../../registrations/types";
 import { seatLabel } from "../layout";
 import type { EventLayout } from "../types";
 
 const MAX_TILES = 40;
 
 const props = defineProps<{
-  registrations: Registration[];
+  registrations: PublicRegistration[];
   capacity: number;
   waitlistedCount: number;
   isPast: boolean;
   layout?: EventLayout;
-}>();
-
-const emit = defineEmits<{
-  select: [registration: Registration];
 }>();
 
 const freeTotal = computed(() =>
@@ -90,29 +85,22 @@ const summaryText = computed(() => {
     <p class="sr-only">{{ summaryText }}</p>
 
     <div class="seat-grid" :class="{ 'is-fixed': !isDefaultLayout }" :style="gridStyle">
-      <button
-        v-for="(reg, idx) in registrations"
-        :key="reg.id"
-        type="button"
+      <div
+        v-for="(_reg, idx) in registrations"
+        :key="`taken-${idx}`"
         class="seat-tile seat-tile-taken"
         :class="{
           'is-past': isPast,
           'is-aisle-after': isAisleAfter(idx),
         }"
-        :aria-label="`Seat ${seatLabel(idx + 1, resolvedLayout)}, ${reg.name}, confirmed. Manage`"
-        @click="emit('select', reg)"
+        role="img"
+        :aria-label="`Seat ${seatLabel(idx + 1, resolvedLayout)}, taken`"
       >
         <span class="seat-tile-num mono" aria-hidden="true">
           {{ seatLabel(idx + 1, resolvedLayout) }}
         </span>
-        <span class="seat-tile-initials mono" aria-hidden="true">
-          {{ getInitials(reg.name) }}
-        </span>
-        <span class="seat-tile-name" aria-hidden="true">
-          {{ getFirstName(reg.name) }}
-        </span>
         <span class="seat-tile-cushion" aria-hidden="true" />
-      </button>
+      </div>
 
       <div
         v-for="(slot, idx) in freeSlots"

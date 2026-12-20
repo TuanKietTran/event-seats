@@ -1,4 +1,4 @@
-import type { Registration } from "../registrations/types";
+import type { PublicRegistration } from "../registrations/types";
 
 export interface EventSummary {
   id: number;
@@ -17,7 +17,7 @@ export interface EventSummary {
 
 export interface EventDetailResponse {
   event: EventSummary;
-  registrations: Registration[];
+  registrations: PublicRegistration[];
 }
 
 export type EventKind = "seated" | "general";

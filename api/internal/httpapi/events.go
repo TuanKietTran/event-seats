@@ -136,8 +136,14 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "failed to load event")
 		return
 	}
+	// Anonymous visitors only learn which seats and waitlist places are
+	// taken: no names, emails or ids. Admins get everything.
+	var visible any = registration.Public(regs)
+	if h.admin.isAdmin(r) {
+		visible = regs
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"event":         ev,
-		"registrations": regs,
+		"registrations": visible,
 	})
 }

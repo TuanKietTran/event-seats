@@ -1,12 +1,12 @@
 import { computed, ref, type Ref } from "vue";
 import { ApiError } from "../../shared/http";
 import type { EventSummary } from "../events/types";
-import { sendCancelLink, signupForEvent } from "./api";
-import type { Registration, SignupNotice, SignupPayload } from "./types";
+import { sendCancelLinkForEvent, signupForEvent } from "./api";
+import type { PublicRegistration, SignupNotice, SignupPayload } from "./types";
 
 interface UseRegistrationsOptions {
   selectedEvent: Ref<EventSummary | null>;
-  registrations: Ref<Registration[]>;
+  registrations: Ref<PublicRegistration[]>;
   reloadEvent: (eventId: number) => Promise<void>;
 }
 
@@ -19,12 +19,6 @@ export function useRegistrations(options: UseRegistrationsOptions) {
   const confirmedRegistrations = computed(() =>
     options.registrations.value.filter(
       (r) => r.status === "confirmed" || r.status === "promoted",
-    ),
-  );
-
-  const pastRegistrations = computed(() =>
-    options.registrations.value.filter(
-      (r) => r.status === "cancelled" || r.status === "rejected",
     ),
   );
 
@@ -78,14 +72,13 @@ export function useRegistrations(options: UseRegistrationsOptions) {
   // Public cancel flow: ask for the signup email and email a one-time
   // cancel link. The endpoint always answers 202, so the only failure we
   // can surface is a network error. No token is ever stored or logged.
-  async function requestCancelLink(
-    reg: Registration,
-    email: string,
-  ): Promise<boolean> {
+  async function requestCancelLink(email: string): Promise<boolean> {
+    const event = options.selectedEvent.value;
+    if (!event) return false;
     sendingCancelLink.value = true;
     cancelError.value = null;
     try {
-      await sendCancelLink(reg.id, email.trim());
+      await sendCancelLinkForEvent(event.id, email.trim());
       return true;
     } catch (err) {
       cancelError.value =
@@ -104,7 +97,6 @@ export function useRegistrations(options: UseRegistrationsOptions) {
     sendingCancelLink,
     cancelError,
     confirmedRegistrations,
-    pastRegistrations,
     clearNotice,
     clearCancelError,
     submitSignup,

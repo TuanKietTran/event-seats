@@ -38,6 +38,18 @@ export async function sendCancelLink(
   );
 }
 
+// Public flow by event: the visitor names the event and the signup email,
+// never a registration id (anonymous callers cannot see ids). Always 202.
+export async function sendCancelLinkForEvent(
+  eventId: number,
+  email: string,
+): Promise<void> {
+  await request<{ status: string }>(`/api/events/${eventId}/cancel-link`, {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
 export async function fetchCancelLink(
   token: string,
 ): Promise<CancelLinkInfo> {

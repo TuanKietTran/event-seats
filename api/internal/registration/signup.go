@@ -49,11 +49,15 @@ func (s *Store) Signup(ctx context.Context, eventID int64, name, email string) (
 		return nil, err
 	}
 
+	token, tokenHash, err := newAccessToken()
+	if err != nil {
+		return nil, err
+	}
 	reg := &Registration{EventID: eventID, Name: name, Email: email, Status: Requested}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO registrations (event_id, name, email, status)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, created_at`, eventID, name, email, Requested).
+		INSERT INTO registrations (event_id, name, email, status, access_token_hash)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, created_at`, eventID, name, email, Requested, tokenHash).
 		Scan(&reg.ID, &reg.CreatedAt)
 	if err != nil {
 		return nil, err
@@ -121,6 +125,7 @@ func (s *Store) Signup(ctx context.Context, eventID int64, name, email string) (
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	reg.AccessToken = token
 	return reg, nil
 }
 

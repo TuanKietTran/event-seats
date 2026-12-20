@@ -17,6 +17,13 @@ export interface Registration {
   cancelled_at: string | null;
 }
 
+// What anonymous visitors get for every registration: that a place is taken
+// or held, and the waitlist position. Never a name, email or id.
+export interface PublicRegistration {
+  status: RegistrationStatus;
+  waitlist_position?: number;
+}
+
 export interface CancelLinkInfo {
   event_title: string;
   name: string;

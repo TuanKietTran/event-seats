@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { ApiError } from "../../shared/http";
-import type { Registration } from "../registrations/types";
+import type { PublicRegistration } from "../registrations/types";
 import { createEvent, fetchEventDetail, listEvents } from "./api";
 import type { CreateEventPayload, EventSummary } from "./types";
 
@@ -19,7 +19,7 @@ export function useEvents() {
   const events = ref<EventSummary[]>([]);
   const selectedEventId = ref<number | null>(null);
   const selectedEvent = ref<EventSummary | null>(null);
-  const registrations = ref<Registration[]>([]);
+  const registrations = ref<PublicRegistration[]>([]);
 
   const loadingEvents = ref(false);
   const loadingDetail = ref(false);
