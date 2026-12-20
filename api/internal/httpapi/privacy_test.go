@@ -73,7 +73,7 @@ func TestAnonymousEventDetailHidesWhoIsRegistered(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	for _, leak := range []string{"Alice", "Bob", "alice@", "bob@", "secret.example", `"email"`, `"name"`, `"id":`, "access_token"} {
+	for _, leak := range []string{"Alice", "Bob", "alice@", "bob@", "secret.example", `"id":`, "access_token"} {
 		// the event object itself has "id"; check only the registrations part
 		part := raw[strings.Index(raw, `"registrations"`):]
 		if strings.Contains(part, leak) {
@@ -90,8 +90,15 @@ func TestAnonymousEventDetailHidesWhoIsRegistered(t *testing.T) {
 		t.Fatalf("registrations = %d, want 2 active entries", len(parsed.Registrations))
 	}
 	for _, r := range parsed.Registrations {
-		for k := range r {
-			if k != "status" && k != "waitlist_position" {
+		for k, v := range r {
+			switch k {
+			case "status", "waitlist_position":
+			case "name", "email":
+				// kept only for stale browser tabs; must always be empty
+				if v != "" {
+					t.Errorf("public %s = %v, want empty", k, v)
+				}
+			default:
 				t.Errorf("unexpected public field %q", k)
 			}
 		}

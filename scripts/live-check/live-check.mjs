@@ -192,7 +192,8 @@ async function main() {
     const d = await api('GET', '/api/events/' + eventId);
     expect(d.status === 200, 'event detail status ' + d.status);
     const list = JSON.stringify((d.json && d.json.registrations) || []);
-    expect(!/Live Check|@|"email"|"name"|"id"/.test(list), 'public registrations leak personal data or ids');
+    expect(!/Live Check|@|"id"/.test(list), 'public registrations leak personal data or ids');
+    expect((JSON.parse(list)).every((x) => x.name === '' && x.email === ''), 'public name/email must be empty');
     const noToken = await api('GET', '/api/registrations/' + regId);
     expect(noToken.status === 404, 'registration without token: status ' + noToken.status + ', want 404');
     const wrong = await api('GET', '/api/registrations/' + regId, { headers: { 'x-registration-token': 'wrong' } });

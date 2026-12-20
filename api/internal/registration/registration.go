@@ -82,6 +82,12 @@ type Registration struct {
 type PublicRegistration struct {
 	Status           Status `json:"status"`
 	WaitlistPosition *int   `json:"waitlist_position,omitempty"`
+
+	// Name and Email are always empty. They exist only so browser tabs that
+	// still run the web bundle from before the privacy change (it calls
+	// name.trim()) keep rendering until they reload. They carry no data.
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 // Public reduces registrations to what anonymous callers may see: only

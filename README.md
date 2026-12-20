@@ -48,7 +48,7 @@ Run `make db-down` to remove the local dev Postgres container (`event-seats-dev-
 - `GET /api/health` — database and River queue readiness
 - `GET /api/events` — list events with confirmed/waitlisted counts
 - `POST /api/events` — create an event (`title`, `starts_at`, `capacity`)
-- `GET /api/events/{eventID}` — event details. Anonymous callers get each active registration as `{status, waitlist_position}` only: no name, email or id. An admin session gets the full records.
+- `GET /api/events/{eventID}` — event details. Anonymous callers get each active registration as `{status, waitlist_position}` only: no id, and `name`/`email` are always empty strings (kept only so browser tabs running the old web bundle keep rendering). An admin session gets the full records.
 - `POST /api/events/{eventID}/registrations` — sign up (`name`, `email`)
 - `GET /api/registrations/{registrationID}` — one registration. Needs the `X-Registration-Token` header with the `access_token` returned once by signup (or an admin session); anything else answers `404` so ids cannot be probed. Registrations created before the token existed are admin-only.
 - `POST /api/events/{eventID}/cancel-link` — `{"email"}`: emails a one-time cancel link to the stored address of the matching active registration; always `202`.
