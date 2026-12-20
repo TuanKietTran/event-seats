@@ -2,7 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import BottomSheet from "./shared/BottomSheet.vue";
 import { formatShortDate } from "./shared/format";
-import { fetchHealth } from "./shared/http";
+import OfflineBanner from "./shared/OfflineBanner.vue";
+import { serverUnreachable, startOfflineWatch } from "./shared/offline";
 import ActionDock from "./features/events/components/ActionDock.vue";
 import EventCreateForm from "./features/events/components/EventCreateForm.vue";
 import EventPicker from "./features/events/components/EventPicker.vue";
@@ -23,7 +24,6 @@ type SheetKind = "none" | "events" | "signup" | "cancel-link";
 const REFRESH_INTERVAL_MS = 10_000;
 const TOAST_DURATION_MS = 4_000;
 
-const healthy = ref<boolean | null>(null);
 const sheet = ref<SheetKind>("none");
 const eventsSheetCreating = ref(false);
 const railCreating = ref(false);
@@ -133,20 +133,11 @@ watch(toastNotice, (notice) => {
   }
 });
 
-async function checkHealth() {
-  try {
-    await fetchHealth();
-    healthy.value = true;
-  } catch {
-    healthy.value = false;
-  }
-}
-
 async function runBackgroundRefresh() {
   if (autoRefreshing || document.visibilityState !== "visible") return;
   autoRefreshing = true;
   try {
-    await Promise.all([checkHealth(), refreshEvents(true, true)]);
+    await refreshEvents(true, true);
   } finally {
     autoRefreshing = false;
   }
@@ -264,7 +255,7 @@ function closeRailCreate() {
 }
 
 onMounted(() => {
-  void checkHealth();
+  startOfflineWatch(() => void refreshEvents(true, true));
   void refreshEvents(false);
   startRefreshTimer();
   document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -328,12 +319,13 @@ onUnmounted(() => {
 
     <main class="content">
       <div class="content-stack">
-        <div v-if="healthy === false" class="offline-banner" role="status">
-          <span class="status-dot-err" aria-hidden="true" />
-          <span>Can't reach the server</span>
-        </div>
+        <OfflineBanner />
 
-        <p v-if="pageError" class="form-error" role="alert">
+        <p
+          v-if="pageError && !serverUnreachable"
+          class="form-error"
+          role="alert"
+        >
           <span class="status-dot-err" aria-hidden="true" />
           <span>{{ pageError }}</span>
         </p>
@@ -517,10 +509,13 @@ onUnmounted(() => {
           <button
             type="submit"
             class="btn-primary btn-full"
-            :disabled="sendingCancelLink"
+            :disabled="sendingCancelLink || serverUnreachable"
           >
             {{ sendingCancelLink ? "Sending" : "Send cancel link" }}
           </button>
+          <p v-if="serverUnreachable" class="paused-note">
+            Paused while the server is unreachable.
+          </p>
         </form>
       </div>
     </BottomSheet>

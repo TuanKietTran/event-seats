@@ -1,5 +1,6 @@
 import { computed, ref, type Ref } from "vue";
 import { ApiError } from "../../shared/http";
+import { isNetworkError } from "../../shared/offline";
 import type { EventSummary } from "../events/types";
 import { sendCancelLinkForEvent, signupForEvent } from "./api";
 import type { PublicRegistration, SignupNotice, SignupPayload } from "./types";
@@ -58,8 +59,9 @@ export function useRegistrations(options: UseRegistrationsOptions) {
     } catch (err) {
       signupNotice.value = {
         kind: "err",
-        text:
-          err instanceof ApiError || err instanceof Error
+        text: isNetworkError(err)
+          ? "Paused while the server is unreachable."
+          : err instanceof ApiError || err instanceof Error
             ? err.message
             : "Signup failed",
       };
@@ -81,8 +83,9 @@ export function useRegistrations(options: UseRegistrationsOptions) {
       await sendCancelLinkForEvent(event.id, email.trim());
       return true;
     } catch (err) {
-      cancelError.value =
-        err instanceof ApiError || err instanceof Error
+      cancelError.value = isNetworkError(err)
+        ? "Paused while the server is unreachable."
+        : err instanceof ApiError || err instanceof Error
           ? err.message
           : "Could not send the cancel link";
       return false;

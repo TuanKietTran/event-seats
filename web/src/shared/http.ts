@@ -1,3 +1,5 @@
+import { markReachable, markUnreachable } from "./offline";
+
 export class ApiError extends Error {
   status: number;
   kind: string;
@@ -22,13 +24,29 @@ function isAdminWrite(url: string, init?: RequestInit): boolean {
 }
 
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: {
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+      ...init,
+    });
+  } catch (err) {
+    // Network-level failure: the server could not be reached at all.
+    markUnreachable();
+    throw err;
+  }
+
+  // The service worker marks copies it served from cache while the
+  // server was unreachable; any other response means it answered.
+  if (res.headers.get("x-event-seats-cached") === "1") {
+    const cachedAt = Number(res.headers.get("x-event-seats-cached-at"));
+    markUnreachable(Number.isFinite(cachedAt) && cachedAt > 0 ? cachedAt : null);
+  } else {
+    markReachable();
+  }
 
   const text = await res.text();
   const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};

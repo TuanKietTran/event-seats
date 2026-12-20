@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ApiError, request } from "../shared/http";
+import { isNetworkError, serverUnreachable } from "../shared/offline";
 import type { EventKind, EventSummary } from "../features/events/types";
 import { isoToLocalInput, localInputToIso } from "./datetime";
 import BottomBar from "./components/BottomBar.vue";
@@ -31,7 +32,9 @@ const dirty = computed(
     capacity.value !== props.event.capacity,
 );
 
-const canSave = computed(() => dirty.value && !saving.value);
+const canSave = computed(
+  () => dirty.value && !saving.value && !serverUnreachable.value,
+);
 
 function reset(): void {
   title.value = props.event.title;
@@ -69,7 +72,11 @@ async function save(): Promise<void> {
     emit("saved", updated);
     reset();
   } catch (e) {
-    errorText.value = e instanceof ApiError ? e.message : "Save failed";
+    errorText.value = isNetworkError(e)
+      ? null
+      : e instanceof ApiError
+        ? e.message
+        : "Save failed";
     saveFailed.value = true;
   } finally {
     saving.value = false;
@@ -143,6 +150,10 @@ async function save(): Promise<void> {
 
     <p v-if="errorText" class="adm-error-line" role="alert">
       {{ errorText }}
+    </p>
+
+    <p v-if="serverUnreachable" class="adm-paused-note">
+      Paused while the server is unreachable.
     </p>
 
     <BottomBar>

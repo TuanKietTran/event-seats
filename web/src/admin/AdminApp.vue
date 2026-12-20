@@ -2,6 +2,15 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listEvents } from "../features/events/api";
 import { ADMIN_UNAUTHORIZED_EVENT } from "../shared/http";
+import OfflineBanner from "../shared/OfflineBanner.vue";
+import {
+  isNetworkError,
+  loadCopy,
+  markUnreachable,
+  saveCopy,
+  serverUnreachable,
+  startOfflineWatch,
+} from "../shared/offline";
 import { checkSession, logout } from "./auth";
 import LoginPage from "./LoginPage.vue";
 import type { EventSummary } from "../features/events/types";
@@ -20,15 +29,34 @@ const authState = ref<"checking" | "login" | "ready" | "error">("checking");
 async function loadEvents(): Promise<void> {
   loadError.value = false;
   try {
-    events.value = await listEvents();
-  } catch {
-    loadError.value = true;
-    events.value = [];
+    const list = await listEvents();
+    events.value = list;
+    if (!serverUnreachable.value) {
+      saveCopy("events", list);
+    }
+  } catch (err) {
+    if (isNetworkError(err)) {
+      // Server unreachable: show the last good copy (or an empty list)
+      // with the offline banner instead of an error line.
+      const copy = loadCopy<EventSummary[]>("events");
+      if (copy) {
+        events.value = copy.data;
+        markUnreachable(copy.savedAt);
+      } else {
+        events.value = [];
+        markUnreachable();
+      }
+    } else {
+      loadError.value = true;
+      events.value = [];
+    }
   }
 }
 
-async function init(): Promise<void> {
-  authState.value = "checking";
+async function init(silent = false): Promise<void> {
+  if (!silent) {
+    authState.value = "checking";
+  }
   try {
     if (await checkSession()) {
       authState.value = "ready";
@@ -36,8 +64,25 @@ async function init(): Promise<void> {
     } else {
       authState.value = "login";
     }
-  } catch {
-    authState.value = "error";
+  } catch (err) {
+    if (isNetworkError(err)) {
+      // Never an unable-to-connect screen: stay on the login view (or
+      // keep the ready shell) with the offline banner; the watch below
+      // retries until the server answers again.
+      if (authState.value !== "ready") {
+        authState.value = "login";
+      }
+    } else {
+      authState.value = "error";
+    }
+  }
+}
+
+function retryOffline(): void {
+  if (authState.value === "ready") {
+    void loadEvents();
+  } else {
+    void init(true);
   }
 }
 
@@ -63,6 +108,7 @@ async function onLogout(): Promise<void> {
 
 onMounted(() => {
   window.addEventListener(ADMIN_UNAUTHORIZED_EVENT, returnToLogin);
+  startOfflineWatch(retryOffline);
   void init();
 });
 onUnmounted(() => {
@@ -102,12 +148,13 @@ function openEvent(event: EventSummary): void {
 <template>
   <LoginPage v-if="authState === 'login'" @logged-in="onLoggedIn" />
   <main v-else-if="authState !== 'ready'" class="adm-login">
+    <OfflineBanner variant="admin" />
     <p v-if="authState === 'checking'" class="adm-empty-line">Loading…</p>
     <template v-else>
       <p class="adm-error-line" role="alert">
         Could not reach the server. Check your connection and try again.
       </p>
-      <button type="button" class="adm-btn-primary" @click="init">
+      <button type="button" class="adm-btn-primary" @click="init()">
         Retry
       </button>
     </template>
@@ -118,7 +165,7 @@ function openEvent(event: EventSummary): void {
         <span class="adm-wordmark">event-seats</span>
         <span class="adm-meta">Admin</span>
       </div>
-      <p v-if="loadError" class="adm-empty-line">
+      <p v-if="loadError && !serverUnreachable" class="adm-empty-line">
         Could not load events. Refresh to try again.
       </p>
       <AdminEventRow
@@ -133,16 +180,21 @@ function openEvent(event: EventSummary): void {
       <button
         type="button"
         class="adm-btn-primary adm-rail-new"
+        :disabled="serverUnreachable"
         @click="navigate('/admin/new')"
       >
         New event
       </button>
+      <p v-if="serverUnreachable" class="adm-paused-note">
+        Paused while the server is unreachable.
+      </p>
       <button type="button" class="adm-btn-quiet adm-rail-logout" @click="onLogout">
         Log out
       </button>
     </aside>
 
     <main class="adm-main">
+      <OfflineBanner variant="admin" />
       <template v-if="route.name === 'event'">
         <EventPage
           :key="route.id"
@@ -158,7 +210,7 @@ function openEvent(event: EventSummary): void {
         <EventsList
           v-if="!isDesktop"
           :events="orderedEvents"
-          :load-error="loadError"
+          :load-error="loadError && !serverUnreachable"
           @select="openEvent"
           @new-event="navigate('/admin/new')"
           @logout="onLogout"
