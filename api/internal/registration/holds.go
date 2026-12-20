@@ -227,6 +227,37 @@ func (s *Store) ReleaseSeatHold(ctx context.Context, token string) (string, erro
 	return seat, nil
 }
 
+// ClaimSeatHold returns the seat held by the token, but only if the hold is
+// still live and belongs to the given event. It is used inside the signup
+// transaction to bind the held seat to the registration.
+func (s *Store) claimSeatHoldTx(ctx context.Context, tx pgx.Tx, eventID int64, token string) (string, error) {
+	if token == "" {
+		return "", ErrHoldNotFound
+	}
+	var seat string
+	err := tx.QueryRow(ctx, `
+		SELECT seat FROM seat_holds
+		WHERE holder_hash = $1 AND event_id = $2 AND expires_at > now()`,
+		seatHash(token), eventID).Scan(&seat)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrHoldNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return seat, nil
+}
+
+// ReleaseHoldTx deletes the hold row for the token within the given
+// transaction. It tolerates an already-expired or missing row.
+func ReleaseHoldTx(ctx context.Context, tx pgx.Tx, token string) error {
+	if token == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM seat_holds WHERE holder_hash = $1`, seatHash(token))
+	return err
+}
+
 // SeatAvailability returns the seats actively held and the seats confirmed
 // or promoted, as labels only: no holder information is ever returned.
 func (s *Store) SeatAvailability(ctx context.Context, eventID int64) (held, taken []string, err error) {
