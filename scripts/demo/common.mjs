@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 export const BASE = process.env.DEMO_BASE_URL || 'http://127.0.0.1:18090';
-export const TMP_DIR = process.env.DEMO_TMP_DIR || '/home/shin/h1-runs/rts-20261219/demo-tmp';
+export const TMP_DIR = process.env.DEMO_TMP_DIR || `${process.env.TMPDIR || '/tmp'}/event-seats-demo`;
 export const CONCERT_TITLE = 'Summer Open Air Concert';
 export const JAZZ_TITLE = 'Jazz Night';
 

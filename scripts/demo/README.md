@@ -16,7 +16,7 @@ node scripts/demo/watch.mjs     # visible Chromium windows
 
 `up.sh` takes an optional repo dir to build from (default: this worktree),
 so the manager can point it at a merged tree. The generated admin password
-lives only in `/home/shin/h1-runs/rts-20261219/demo-tmp/app.env` (mode 600);
+lives only in `$DEMO_TMP_DIR/app.env` (default `/tmp/event-seats-demo`) (mode 600);
 it is never printed or committed.
 
 ## What Kyle watches

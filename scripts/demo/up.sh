@@ -4,7 +4,7 @@
 set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 REPO_DIR=${1:-$(cd "$SCRIPT_DIR/../.." && pwd)}
-TMP_DIR=${DEMO_TMP_DIR:-/home/shin/h1-runs/rts-20261219/demo-tmp}
+TMP_DIR=${DEMO_TMP_DIR:-${TMPDIR:-/tmp}/event-seats-demo}
 mkdir -p "$TMP_DIR"
 chmod 700 "$TMP_DIR"
 if [ ! -f "$TMP_DIR/app.env" ]; then
