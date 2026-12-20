@@ -103,19 +103,23 @@ Environment:
 Anonymous cancel is link-only: `POST /api/registrations/{id}/cancel` requires
 the admin session cookie.
 
-### Live check
+### Smoke tests
 
-`make live-check` runs `scripts/live-check/live-check.mjs` (Node, no
-dependencies) against a deployed instance: health, anonymous writes
-rejected, admin login cookie flags, event creation, anonymous cancel
-rejected, the emailed one-time cancel link (wrong email gets no mail,
-right email gets a prefetch-safe link that cancels once, then `410`),
-signed-in cancel, and cleanup of the test mail. Each step prints
-`PASS`/`FAIL`; any failure exits non-zero. Config is env-only and never
-printed: `BASE_URL` (default `https://seats.mashallow.cloud`),
-`ADMIN_PASSWORD`, `MAILPIT_URL`, `MAILPIT_USER`, `MAILPIT_PASS`,
-`MAIL_DOMAIN` (default `mail-test.invalid`), `MAIL_WAIT_SECONDS`
-(default `60`).
+`api/internal/smoke` is an end-to-end test of a running server: health, the
+anonymous/admin boundary, what the public can see (no names, emails or ids),
+the one-time emailed cancel link and signed-in cancel. The same steps run two
+ways:
+
+- `go test ./...` runs them in-process against the real router and the test
+  Postgres (`DATABASE_URL`), with an in-memory mailbox.
+- `make smoke` runs them against a deployed instance, configured only by the
+  environment: `SMOKE_BASE_URL` (required), `SMOKE_ADMIN_PASSWORD` (admin
+  steps), `SMOKE_WRITE=1` (also creates one small event and a few
+  registrations; there is no delete API) and `SMOKE_MAILPIT_URL` /
+  `SMOKE_MAILPIT_USER` / `SMOKE_MAILPIT_PASS` (a Mailpit API that receives the
+  server's mail, for the emailed-link steps). Without a password and
+  `SMOKE_WRITE` it is read-only. The manual "smoke" workflow runs the same
+  thing from GitHub Actions.
 
 ## Data model
 

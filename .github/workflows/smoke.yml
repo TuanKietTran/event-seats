@@ -1,0 +1,32 @@
+name: smoke
+
+# Manual run of the end-to-end smoke test against a deployed instance. The
+# test is read-only unless the optional secrets are set (see README, "Smoke
+# tests"). Nothing here deploys anything.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Instance to test
+        default: https://seats.mashallow.cloud
+        required: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: Smoke test
+        working-directory: api
+        env:
+          SMOKE_BASE_URL: ${{ inputs.base_url }}
+          SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+          SMOKE_WRITE: ${{ secrets.SMOKE_ADMIN_PASSWORD != '' && '1' || '' }}
+          SMOKE_MAILPIT_URL: ${{ secrets.SMOKE_MAILPIT_URL }}
+          SMOKE_MAILPIT_USER: ${{ secrets.SMOKE_MAILPIT_USER }}
+          SMOKE_MAILPIT_PASS: ${{ secrets.SMOKE_MAILPIT_PASS }}
+        run: go test -count=1 -v -run TestSmokeRemote ./internal/smoke/
