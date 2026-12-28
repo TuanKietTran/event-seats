@@ -32,6 +32,9 @@ Starts Postgres 16 and the single-binary app on `http://localhost:8080` with the
 Vue UI embedded. Migrations (app schema + River tables) run automatically at
 start-up.
 
+The compose stack also adds demo events, bookings and vouchers that are missing.
+Start with `SEED_DEMO=false docker compose up --build` for an empty install.
+
 ### Local development
 
 Needs Go (see `api/go.mod`), Node (see `.nvmrc`), and Docker or Podman (or an

@@ -27,6 +27,8 @@ type Config struct {
 	CancelLinkTTL time.Duration
 	// HoldTTL is how long a seat hold stays valid (HOLD_TTL).
 	HoldTTL time.Duration
+	// SeedDemo adds the missing demo events at startup (SEED_DEMO=true).
+	SeedDemo bool
 }
 
 // AdminEnabled reports whether an admin password is configured.
@@ -64,6 +66,7 @@ func Load() (Config, error) {
 		PublicBaseURL: strings.TrimRight(os.Getenv("PUBLIC_BASE_URL"), "/"),
 		CancelLinkTTL: time.Hour,
 		HoldTTL:       10 * time.Minute,
+		SeedDemo:      os.Getenv("SEED_DEMO") == "true",
 	}
 	if cfg.MailFrom == "" {
 		cfg.MailFrom = "seats@localhost"

@@ -30,6 +30,9 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:pw@db:5432/seats?sslmode=disable
       PORT: 8080
+      # Adds demo events, bookings and vouchers that are missing. Never changes
+      # existing ones and sends no mail. SEED_DEMO=false starts empty.
+      SEED_DEMO: ${SEED_DEMO:-true}
     ports:
       - "8080:8080"
     depends_on:

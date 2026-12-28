@@ -74,15 +74,11 @@ func main() {
 // runSeed loads the demo events and exits. It does not start the queue or the
 // server, so no notification jobs are created for the demo people.
 func runSeed(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
-	store := registration.NewStore(pool)
-	res, err := seed.Run(ctx, store, seed.Demo(), time.Now())
+	res, err := seed.Load(ctx, registration.NewStore(pool), time.Now())
 	if err != nil {
 		return err
 	}
-	if err := seed.RunVouchers(ctx, store, seed.Vouchers()); err != nil {
-		return err
-	}
-	logger.Info("seed done", "created", res.Created, "already there", res.Skipped)
+	logger.Info("seed done", "created", len(res.Created), "already there", len(res.Skipped))
 	return nil
 }
 
@@ -111,6 +107,14 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 	}
 
 	go sweepHolds(ctx, store, logger)
+	if cfg.SeedDemo {
+		// Beside the server, so a slow or failed seed never keeps it down.
+		go func() {
+			if err := runSeed(ctx, pool, logger); err != nil && ctx.Err() == nil {
+				logger.Error("seed", "error", err)
+			}
+		}()
+	}
 
 	auth := adminHandlerFor(cfg, logger)
 	router := httpapi.NewRouterWithOptions(pool, store, q.Started, webui.FS(), auth, httpapi.Options{

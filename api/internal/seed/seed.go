@@ -52,6 +52,25 @@ type Event struct {
 	// ClosesHoursBefore opens booking now and closes it that many hours
 	// before the start. 0 means no booking window.
 	ClosesHoursBefore int
+	// Voucher is the code every fourth person books with.
+	Voucher string
+	// Snacks makes every third person order from the cinema's snack step.
+	Snacks bool
+	// WaitFor lists seats people wait for, one entry per person. They come
+	// from the end of the pool of names, after everybody in People.
+	WaitFor []string
+}
+
+// booking is what person i of the event asks for.
+func (e Event) booking(i int, p Person) registration.BookingRequest {
+	req := registration.BookingRequest{Name: p.Name, Email: p.Email}
+	if e.Voucher != "" && i%4 == 0 {
+		req.Voucher = e.Voucher
+	}
+	if e.Snacks && i%3 == 0 {
+		req.Answers = registration.Answers{"snacks": {[]string{"popcorn", "drink"}[i%2]}}
+	}
+	return req
 }
 
 // StartsAt returns the event's start time relative to now.
@@ -155,9 +174,16 @@ func Run(ctx context.Context, store *registration.Store, events []Event, now tim
 		if err != nil {
 			return res, fmt.Errorf("create %q: %w", ev.Title, err)
 		}
-		for _, p := range ev.People {
-			if _, err := store.Signup(ctx, created.ID, p.Name, p.Email); err != nil {
+		for i, p := range ev.People {
+			if _, err := store.Book(ctx, created.ID, ev.booking(i, p)); err != nil {
 				return res, fmt.Errorf("sign up %s for %q: %w", p.Email, ev.Title, err)
+			}
+		}
+		for i, seat := range ev.WaitFor {
+			p := crowd(len(demoNames)-1-i, 1)[0]
+			req := registration.BookingRequest{Name: p.Name, Email: p.Email, Seat: seat}
+			if _, err := store.Book(ctx, created.ID, req); err != nil {
+				return res, fmt.Errorf("wait for %s of %q: %w", seat, ev.Title, err)
 			}
 		}
 		if real := ev.StartsAt(now); real.Before(now) {
