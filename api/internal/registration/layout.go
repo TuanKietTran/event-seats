@@ -1,6 +1,7 @@
 package registration
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -13,8 +14,20 @@ type CreateOptions struct {
 	RowLabels   *RowLabels
 	AisleAfter  *int
 
-	// FlowSteps are the optional booking-flow panels; nil means none.
+	// Template names the scenario to start from; empty means "custom". The
+	// fields above override the template's layout, the ones below the rest.
+	Template string
+	// Rules replaces the template's rules as a whole; nil keeps them.
+	Rules *Rules
+	// FlowSteps are the booking-flow panels; nil keeps the template's.
 	FlowSteps []FlowStep
+
+	Series          string
+	Venue           string
+	PriceMinor      int64
+	Currency        string // empty means DefaultCurrency
+	BookingOpensAt  *time.Time
+	BookingClosesAt *time.Time
 }
 
 // EventPatch is the partial update of an event. A nil field means "not sent".
@@ -30,13 +43,37 @@ type EventPatch struct {
 
 	// FlowSteps replaces the whole flow when sent (nil = not sent).
 	FlowSteps *[]FlowStep
+
+	// Rules replaces all rules when sent. The next bookings follow the new
+	// rules; bookings already made stay.
+	Rules           *Rules
+	Series          *string
+	Venue           *string
+	PriceMinor      *int64
+	Currency        *string
+	BookingOpensAt  Nullable[time.Time]
+	BookingClosesAt Nullable[time.Time]
+}
+
+// Nullable is a patch field that tells "not sent" (Set is false) from an
+// explicit null (Set with a nil Value).
+type Nullable[T any] struct {
+	Set   bool
+	Value *T
+}
+
+// UnmarshalJSON records that the field was sent, null included.
+func (n *Nullable[T]) UnmarshalJSON(data []byte) error {
+	n.Set = true
+	return json.Unmarshal(data, &n.Value)
 }
 
 // Empty reports whether the patch carries no field at all.
 func (p EventPatch) Empty() bool {
 	return p.Title == nil && p.StartsAt == nil && p.Capacity == nil &&
 		p.SeatsPerRow == nil && p.RowLabels == nil && p.AisleAfter == nil &&
-		p.FlowSteps == nil
+		p.FlowSteps == nil && p.Rules == nil && p.Series == nil && p.Venue == nil &&
+		p.PriceMinor == nil && p.Currency == nil && !p.BookingOpensAt.Set && !p.BookingClosesAt.Set
 }
 
 // layout is the resolved seat layout of one event. Its fields are nil for a

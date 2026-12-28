@@ -42,6 +42,16 @@ type Event struct {
 	General      bool
 	Seating      *Seating
 	People       []Person
+
+	// Template picks a booking scenario; empty keeps the plain rules. The
+	// fields below go with it.
+	Template   string
+	Series     string
+	Venue      string
+	PriceMinor int64
+	// ClosesHoursBefore opens booking now and closes it that many hours
+	// before the start. 0 means no booking window.
+	ClosesHoursBefore int
 }
 
 // StartsAt returns the event's start time relative to now.
@@ -101,7 +111,7 @@ func Demo() []Event {
 			Capacity:     20,
 		},
 	}
-	return append(base, Showcase()...)
+	return append(append(base, Showcase()...), Scenarios()...)
 }
 
 // Run creates each event that does not exist yet and signs its people up. An
@@ -141,7 +151,7 @@ func Run(ctx context.Context, store *registration.Store, events []Event, now tim
 			startsAt = now.Add(time.Hour)
 		}
 
-		created, err := store.CreateEvent(ctx, ev.Title, startsAt, ev.Capacity, createOptions(ev))
+		created, err := store.CreateEvent(ctx, ev.Title, startsAt, ev.Capacity, createOptions(ev, now, startsAt))
 		if err != nil {
 			return res, fmt.Errorf("create %q: %w", ev.Title, err)
 		}
@@ -162,8 +172,14 @@ func Run(ctx context.Context, store *registration.Store, events []Event, now tim
 
 // createOptions maps an event's kind and layout onto the store's create
 // options.
-func createOptions(ev Event) registration.CreateOptions {
-	opts := registration.CreateOptions{}
+func createOptions(ev Event, now, startsAt time.Time) registration.CreateOptions {
+	opts := registration.CreateOptions{
+		Template: ev.Template, Series: ev.Series, Venue: ev.Venue, PriceMinor: ev.PriceMinor,
+	}
+	if ev.ClosesHoursBefore > 0 {
+		closes := startsAt.Add(-time.Duration(ev.ClosesHoursBefore) * time.Hour)
+		opts.BookingOpensAt, opts.BookingClosesAt = &now, &closes
+	}
 	if ev.General {
 		opts.Kind = registration.KindGeneral
 		return opts

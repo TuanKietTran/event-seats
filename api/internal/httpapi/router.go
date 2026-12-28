@@ -55,6 +55,10 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		publicBaseURL: strings.TrimRight(opts.PublicBaseURL, "/"),
 		cancelLinkTTL: opts.CancelLinkTTL,
 		cancelLimiter: newIPLimiter(10, time.Minute),
+		// Generous enough for a family behind one address, tight enough that
+		// one script cannot hold a whole hall or guess codes.
+		holdLimiter:    newIPLimiter(30, time.Minute),
+		voucherLimiter: newIPLimiter(20, time.Minute),
 	}
 	ah := newAdminHandler(admin)
 	h.admin = ah
@@ -73,6 +77,17 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		api.Post("/events/{eventID}/holds", h.createHold)
 		api.Post("/events/{eventID}/registrations", h.signup)
 		api.Delete("/holds/{token}", h.releaseHold)
+
+		api.Get("/templates", h.listTemplates)
+		api.With(ah.requireAdmin).Put("/templates/{key}", h.saveTemplate)
+		api.With(ah.requireAdmin).Delete("/templates/{key}", h.deleteTemplate)
+
+		api.Post("/events/{eventID}/voucher-quote", h.quoteVoucher)
+		api.With(ah.requireAdmin).Get("/events/{eventID}/voucher-sheet", h.voucherSheet)
+		api.With(ah.requireAdmin).Get("/vouchers", h.listVouchers)
+		api.With(ah.requireAdmin).Post("/vouchers", h.createVoucher)
+		api.With(ah.requireAdmin).Patch("/vouchers/{voucherID}", h.updateVoucher)
+
 		api.Post("/events/{eventID}/cancel-link", h.requestCancelLinkByEvent)
 		api.Get("/registrations/{registrationID}", h.getRegistration)
 		api.With(ah.requireAdmin).Post("/registrations/{registrationID}/cancel", h.cancelRegistration)
@@ -97,7 +112,10 @@ type handler struct {
 	publicBaseURL string
 	cancelLinkTTL time.Duration
 	cancelLimiter *ipLimiter
-	admin         *adminHandler
+
+	holdLimiter    *ipLimiter
+	voucherLimiter *ipLimiter
+	admin          *adminHandler
 }
 
 func parseIDParam(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {

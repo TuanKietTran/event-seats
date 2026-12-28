@@ -8,6 +8,10 @@ seat promotes the first person on the waitlist.
 > tests, and local container/Compose/Kubernetes verifications are in place. See
 > [Not done / next](#not-done--next) for remaining production items.
 
+Events are created from booking templates (concert, cinema, limited event,
+custom). Each one sets who picks the seat, who gets a contested place, limits,
+holds, booking windows and vouchers. See [docs/booking-engine.md](docs/booking-engine.md).
+
 ## Stack
 
 - **API:** Go, chi, pgx/v5, goose (embedded migrations), `log/slog`
@@ -47,9 +51,10 @@ Run `make db-down` to remove the local dev Postgres container (`event-seats-dev-
 
 - `GET /api/health` — database and River queue readiness
 - `GET /api/events` — list events with confirmed/waitlisted counts
-- `POST /api/events` — create an event (`title`, `starts_at`, `capacity`)
+- `POST /api/events` — create an event (`title`, `starts_at`, `capacity`, and optionally a `template` with its rules)
 - `GET /api/events/{eventID}` — event details. Anonymous callers get each active registration as `{status, waitlist_position}` only: no id, and `name`/`email` are always empty strings (kept only so browser tabs running the old web bundle keep rendering). An admin session gets the full records.
-- `POST /api/events/{eventID}/registrations` — sign up (`name`, `email`)
+- `POST /api/events/{eventID}/registrations` — sign up (`name`, `email`, and optionally a held or wanted seat, a voucher code and answers)
+- templates, seat holds and vouchers: see [docs/booking-engine.md](docs/booking-engine.md#api)
 - `GET /api/registrations/{registrationID}` — one registration. Needs the `X-Registration-Token` header with the `access_token` returned once by signup (or an admin session); anything else answers `404` so ids cannot be probed. Registrations created before the token existed are admin-only.
 - `POST /api/events/{eventID}/cancel-link` — `{"email"}`: emails a one-time cancel link to the stored address of the matching active registration; always `202`.
 - `POST /api/registrations/{registrationID}/cancel` — idempotent cancel; frees confirmed seats via `seat.released`
@@ -123,10 +128,14 @@ ways:
 
 ## Data model
 
-- `events(id, title, starts_at, capacity > 0, created_at)`
-- `registrations(id, event_id, name, email, status, created_at, cancelled_at)`
-- one active registration per email per event (partial unique index on
-  `event_id, lower(email)` where `status IN ('confirmed', 'waitlisted', 'promoted')`)
+- `events`: title, start, capacity, seat layout, the template it came from and its
+  own copy of the booking rules, price and booking window
+- `registrations`: one booked, waiting or cancelled place, with its seat, answers,
+  price and discount. One booked registration per seat (partial unique index)
+- `seat_holds`: seats reserved during checkout; only the hash of the token is stored
+- `event_templates`: templates saved by organizers
+- `vouchers`, `voucher_events`, `voucher_redemptions`: codes, where they work, who
+  used them
 
 Registration states and the transitions the code allows:
 
@@ -135,7 +144,7 @@ stateDiagram-v2
     [*] --> requested: Signup
     requested --> confirmed: seat free
     requested --> waitlisted: event full
-    requested --> rejected: past event or duplicate email
+    requested --> rejected: past event or per-person limit
     confirmed --> cancelled: Cancel (enqueues seat.released)
     waitlisted --> cancelled: Cancel
     waitlisted --> promoted: PromoteNext (seat.released)
@@ -149,22 +158,23 @@ stateDiagram-v2
 The signup and cancel flows are written as small sagas, with every step
 idempotent on the registration id:
 
-- **Signup:** lock the event row `FOR UPDATE`, validate the event and active
-  email uniqueness, then reserve a seat in one transaction (confirmed if there
-  is room, waitlisted with a position otherwise). The reservation is the pivot
+- **Signup:** lock the event row, validate the event, the per-person limit, the
+  answers and the voucher, then reserve a seat in one transaction (confirmed if
+  there is room, otherwise waitlisted if the event keeps a waitlist). The reservation is the pivot
   and is never rolled back. A `registration.notify` job is enqueued in the same
   transaction.
-- **Cancel:** lock the event row `FOR UPDATE`, write the cancellation and (when
+- **Cancel:** lock the event row, write the cancellation and (when
   a confirmed seat is released) a `seat.released` job in one transaction (outbox
-  pattern). The worker promotes the first waitlisted person (`FOR UPDATE SKIP
-  LOCKED LIMIT 1`, first in by `created_at, id`) through `waitlisted -> promoted
-  -> confirmed` and enqueues `registration.promoted` in the same transaction. If
+  pattern). The worker promotes the person the event's conflict rule picks
+  (first in by `created_at, id` in the line that counts) through `waitlisted ->
+  promoted -> confirmed` and enqueues `registration.promoted` in the same transaction. If
   the event is past or nobody waits, the seat is left open.
 - Notification jobs retry with backoff and are discarded after the last attempt;
   the seat or promotion is kept.
 
-Invariants: confirmed registrations never exceed capacity, the waitlist is FIFO,
-and a person holds at most one active registration per event.
+Invariants: confirmed registrations plus live holds never exceed capacity, no seat
+is given twice, every line is FIFO, and a person never has more active
+registrations than the event allows.
 
 ## Tests and why
 
@@ -175,6 +185,9 @@ because the behaviour that matters is locking and ordering:
 - `TestSignupCapacityAndValidation` — capacity boundary, waitlist positions, duplicate email, unknown and past events
 - `TestConcurrentSignupsRespectCapacity` — concurrent signups never exceed event capacity
 - `TestCancelIdempotency` — repeated cancellation is a no-op and emits only one `seat.released` job
+- `TestConflictRuleDecidesWhoGetsAFreedSeat` — the same story under both waitlist rules
+- `TestNothingIsOversoldUnderMixedLoad` — holds, bookings and cancellations at once never give a seat twice or leave one idle while people wait
+- `TestVouchers` — twenty people race for five uses across two events; cancelling gives a use back
 - `TestFIFOPromotionViaQueue` — end-to-end cancel -> River `seat.released` -> FIFO promotion -> `registration.promoted` plus past-event compensation
 
 ```sh

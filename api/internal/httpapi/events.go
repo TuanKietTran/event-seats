@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -28,6 +27,15 @@ type createEventRequest struct {
 	RowLabels   *string                 `json:"row_labels"`
 	AisleAfter  *int                    `json:"aisle_after"`
 	FlowSteps   []registration.FlowStep `json:"flow_steps,omitempty"`
+
+	Template        string              `json:"template"`
+	Rules           *registration.Rules `json:"rules"`
+	Series          string              `json:"series"`
+	Venue           string              `json:"venue"`
+	PriceMinor      int64               `json:"price_minor"`
+	Currency        string              `json:"currency"`
+	BookingOpensAt  *time.Time          `json:"booking_opens_at"`
+	BookingClosesAt *time.Time          `json:"booking_closes_at"`
 }
 
 // createOptions maps the request fields onto the store options, leaving an
@@ -37,9 +45,16 @@ func (r createEventRequest) createOptions() registration.CreateOptions {
 		Kind:        registration.Kind(r.Kind),
 		SeatsPerRow: r.SeatsPerRow,
 		AisleAfter:  r.AisleAfter,
-	}
-	if r.FlowSteps != nil {
-		opts.FlowSteps = r.FlowSteps
+		FlowSteps:   r.FlowSteps,
+
+		Template:        r.Template,
+		Rules:           r.Rules,
+		Series:          r.Series,
+		Venue:           r.Venue,
+		PriceMinor:      r.PriceMinor,
+		Currency:        r.Currency,
+		BookingOpensAt:  r.BookingOpensAt,
+		BookingClosesAt: r.BookingClosesAt,
 	}
 	if r.RowLabels != nil {
 		label := registration.RowLabels(*r.RowLabels)
@@ -57,12 +72,7 @@ func (h *handler) createEvent(w http.ResponseWriter, r *http.Request) {
 	opts := req.createOptions()
 	ev, err := h.store.CreateEvent(r.Context(), req.Title, req.StartsAt, req.Capacity, opts)
 	if err != nil {
-		if errors.Is(err, registration.ErrInvalidInput) {
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-			return
-		}
-		slog.Error("create event", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal", "failed to create event")
+		writeStoreError(w, "create event", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, ev)
@@ -78,6 +88,14 @@ type updateEventRequest struct {
 	RowLabels   *string                  `json:"row_labels"`
 	AisleAfter  *int                     `json:"aisle_after"`
 	FlowSteps   *[]registration.FlowStep `json:"flow_steps"`
+
+	Rules           *registration.Rules              `json:"rules"`
+	Series          *string                          `json:"series"`
+	Venue           *string                          `json:"venue"`
+	PriceMinor      *int64                           `json:"price_minor"`
+	Currency        *string                          `json:"currency"`
+	BookingOpensAt  registration.Nullable[time.Time] `json:"booking_opens_at"`
+	BookingClosesAt registration.Nullable[time.Time] `json:"booking_closes_at"`
 }
 
 func (r updateEventRequest) patch() registration.EventPatch {
@@ -88,6 +106,14 @@ func (r updateEventRequest) patch() registration.EventPatch {
 		SeatsPerRow: r.SeatsPerRow,
 		AisleAfter:  r.AisleAfter,
 		FlowSteps:   r.FlowSteps,
+
+		Rules:           r.Rules,
+		Series:          r.Series,
+		Venue:           r.Venue,
+		PriceMinor:      r.PriceMinor,
+		Currency:        r.Currency,
+		BookingOpensAt:  r.BookingOpensAt,
+		BookingClosesAt: r.BookingClosesAt,
 	}
 	if r.RowLabels != nil {
 		label := registration.RowLabels(*r.RowLabels)
@@ -109,19 +135,7 @@ func (h *handler) updateEvent(w http.ResponseWriter, r *http.Request) {
 	patch := req.patch()
 	ev, err := h.store.UpdateEvent(r.Context(), eventID, patch)
 	if err != nil {
-		switch {
-		case errors.Is(err, registration.ErrInvalidInput):
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		case errors.Is(err, registration.ErrEventNotFound):
-			writeError(w, http.StatusNotFound, "not_found", "event not found")
-		case errors.Is(err, registration.ErrPastEvent):
-			writeError(w, http.StatusConflict, "event_past", "event has already started")
-		case errors.Is(err, registration.ErrCapacityBelowConfirmed):
-			writeError(w, http.StatusConflict, "capacity_below_confirmed", err.Error())
-		default:
-			slog.Error("update event", "event_id", eventID, "error", err)
-			writeError(w, http.StatusInternalServerError, "internal", "failed to update event")
-		}
+		writeStoreError(w, "update event", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, ev)
@@ -134,12 +148,7 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	ev, regs, err := h.store.EventDetail(r.Context(), eventID)
 	if err != nil {
-		if errors.Is(err, registration.ErrEventNotFound) {
-			writeError(w, http.StatusNotFound, "not_found", "event not found")
-			return
-		}
-		slog.Error("get event", "event_id", eventID, "error", err)
-		writeError(w, http.StatusInternalServerError, "internal", "failed to load event")
+		writeStoreError(w, "get event", err)
 		return
 	}
 	// Anonymous visitors only learn which seats and waitlist places are
@@ -148,26 +157,20 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	if h.admin.isAdmin(r) {
 		visible = regs
 	}
-	// Seats only: which labels are taken or actively held, never who.
-	var held, taken []string
+	// Seats only: which labels are taken, held or waited for, never by whom.
+	seats := registration.SeatMap{}
 	if ev.Kind == registration.KindSeated {
-		held, taken, err = h.store.SeatAvailability(r.Context(), eventID)
+		seats, err = h.store.SeatAvailability(r.Context(), eventID)
 		if err != nil {
-			slog.Error("seat availability", "event_id", eventID, "error", err)
-			writeError(w, http.StatusInternalServerError, "internal", "failed to load event")
+			writeStoreError(w, "seat availability", err)
 			return
 		}
-	}
-	if held == nil {
-		held = []string{}
-	}
-	if taken == nil {
-		taken = []string{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"event":         ev,
 		"registrations": visible,
-		"held_seats":    held,
-		"taken_seats":   taken,
+		"held_seats":    append([]string{}, seats.Held...),
+		"taken_seats":   append([]string{}, seats.Taken...),
+		"seat_waits":    seats.Waiting,
 	})
 }

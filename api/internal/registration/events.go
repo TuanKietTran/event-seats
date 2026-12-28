@@ -11,20 +11,34 @@ import (
 )
 
 // eventColumns lists the event columns every event read returns, in scan order.
-const eventColumns = `id, title, starts_at, capacity, created_at, kind, seats_per_row, row_labels, aisle_after, flow_steps`
+const eventColumns = `id, title, starts_at, capacity, created_at, kind, seats_per_row, row_labels, aisle_after,
+	flow_steps, template, rules, series, venue, price_minor, currency, booking_opens_at, booking_closes_at`
+
+// eventFields are the scan targets for eventColumns.
+func eventFields(ev *Event) []any {
+	return []any{
+		&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
+		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter,
+		(*flowStepsRaw)(&ev.FlowSteps), &ev.Template, &ev.Rules, &ev.Series, &ev.Venue,
+		&ev.PriceMinor, &ev.Currency, &ev.BookingOpensAt, &ev.BookingClosesAt,
+	}
+}
+
+// DefaultCurrency is used when an event names none.
+const DefaultCurrency = "VND"
 
 // ListEvents returns all events with live confirmed and waitlisted counts.
 func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT
-			e.id, e.title, e.starts_at, e.capacity, e.created_at,
-			e.kind, e.seats_per_row, e.row_labels, e.aisle_after,
-			COUNT(*) FILTER (WHERE r.status = 'confirmed') AS confirmed_count,
-			COUNT(*) FILTER (WHERE r.status = 'waitlisted') AS waitlisted_count
-		FROM events e
-		LEFT JOIN registrations r ON r.event_id = e.id
-		GROUP BY e.id
-		ORDER BY e.starts_at ASC, e.id ASC`)
+		SELECT `+eventColumns+`, COALESCE(c.confirmed, 0), COALESCE(c.waitlisted, 0)
+		FROM events
+		LEFT JOIN (
+			SELECT event_id,
+			       COUNT(*) FILTER (WHERE status = 'confirmed') AS confirmed,
+			       COUNT(*) FILTER (WHERE status = 'waitlisted') AS waitlisted
+			FROM registrations GROUP BY event_id
+		) c ON c.event_id = events.id
+		ORDER BY starts_at ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -34,12 +48,7 @@ func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
 	events := make([]EventSummary, 0)
 	for rows.Next() {
 		var es EventSummary
-		if err := rows.Scan(
-			&es.ID, &es.Title, &es.StartsAt, &es.Capacity, &es.CreatedAt,
-			&es.Kind, &es.SeatsPerRow, &es.RowLabels, &es.AisleAfter,
-			(*flowStepsRaw)(&es.FlowSteps),
-			&es.ConfirmedCount, &es.WaitlistedCount,
-		); err != nil {
+		if err := rows.Scan(append(eventFields(&es.Event), &es.ConfirmedCount, &es.WaitlistedCount)...); err != nil {
 			return nil, err
 		}
 		es.IsPast = es.StartsAt.Before(now)
@@ -61,28 +70,60 @@ func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Tim
 	if startsAt.IsZero() {
 		return EventSummary{}, fmt.Errorf("%w: starts_at is required", ErrInvalidInput)
 	}
+	tmpl, err := s.template(ctx, opts.Template)
+	if err != nil {
+		return EventSummary{}, err
+	}
+	if capacity == 0 && opts.Template != "" {
+		capacity = tmpl.Capacity
+	}
 	if capacity <= 0 {
 		return EventSummary{}, fmt.Errorf("%w: capacity must be greater than zero", ErrInvalidInput)
 	}
 
+	// Anything not sent comes from the template. Its layout only makes sense
+	// for the same kind of event.
+	if opts.Kind == "" {
+		opts.Kind = tmpl.Kind
+	}
+	if opts.Kind == KindSeated && opts.SeatsPerRow == nil && opts.RowLabels == nil && opts.AisleAfter == nil {
+		opts.SeatsPerRow, opts.RowLabels, opts.AisleAfter = tmpl.SeatsPerRow, tmpl.RowLabels, tmpl.AisleAfter
+	}
 	seating, err := resolveLayout(opts.Kind, opts.SeatsPerRow, opts.RowLabels, opts.AisleAfter)
 	if err != nil {
 		return EventSummary{}, err
 	}
 
-	flowSteps, err := ValidateFlowSteps(opts.FlowSteps)
-	if err != nil {
+	ev := Event{
+		Title: title, StartsAt: startsAt.UTC(), Capacity: capacity,
+		Kind: seating.kind, SeatsPerRow: seating.seatsPerRow, RowLabels: seating.rowLabels, AisleAfter: seating.aisleAfter,
+		FlowSteps: opts.FlowSteps, Template: tmpl.Key, Rules: tmpl.Rules,
+		Series: opts.Series, Venue: opts.Venue, PriceMinor: opts.PriceMinor, Currency: opts.Currency,
+		BookingOpensAt: opts.BookingOpensAt, BookingClosesAt: opts.BookingClosesAt,
+	}
+	if opts.Rules != nil {
+		ev.Rules = *opts.Rules
+	}
+	if opts.FlowSteps == nil {
+		ev.FlowSteps = tmpl.FlowSteps
+	}
+	if ev.Currency == "" {
+		ev.Currency = DefaultCurrency
+	}
+	if err := ev.normalize(); err != nil {
 		return EventSummary{}, err
 	}
 
-	var ev Event
 	err = s.pool.QueryRow(ctx, `
-		INSERT INTO events (title, starts_at, capacity, kind, seats_per_row, row_labels, aisle_after, flow_steps)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO events (title, starts_at, capacity, kind, seats_per_row, row_labels, aisle_after,
+		                    flow_steps, template, rules, series, venue, price_minor, currency,
+		                    booking_opens_at, booking_closes_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING `+eventColumns,
-		title, startsAt.UTC(), capacity, seating.kind, seating.seatsPerRow, seating.rowLabels, seating.aisleAfter, flowStepsParam(flowSteps),
-	).Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
+		ev.Title, ev.StartsAt, ev.Capacity, ev.Kind, ev.SeatsPerRow, ev.RowLabels, ev.AisleAfter,
+		flowStepsParam(ev.FlowSteps), ev.Template, ev.Rules, ev.Series, ev.Venue, ev.PriceMinor, ev.Currency,
+		ev.BookingOpensAt, ev.BookingClosesAt,
+	).Scan(eventFields(&ev)...)
 	if err != nil {
 		return EventSummary{}, err
 	}
@@ -93,6 +134,28 @@ func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Tim
 	}, nil
 }
 
+// normalize validates the parts of an event that create and update share.
+func (ev *Event) normalize() error {
+	var err error
+	if ev.FlowSteps, err = ValidateFlowSteps(ev.FlowSteps); err != nil {
+		return err
+	}
+	if ev.Rules, err = validateRules(ev.Rules, ev.Kind); err != nil {
+		return err
+	}
+	ev.Series, ev.Venue = strings.TrimSpace(ev.Series), strings.TrimSpace(ev.Venue)
+	if len(ev.Series) > 120 || len(ev.Venue) > 120 {
+		return fmt.Errorf("%w: series and venue are at most 120 characters", ErrInvalidInput)
+	}
+	if ev.PriceMinor < 0 {
+		return fmt.Errorf("%w: price_minor cannot be negative", ErrInvalidInput)
+	}
+	if !currencyRe.MatchString(ev.Currency) {
+		return fmt.Errorf("%w: currency must be three capital letters", ErrInvalidInput)
+	}
+	return validateWindow(ev.Rules, ev.BookingOpensAt, ev.BookingClosesAt, ev.StartsAt)
+}
+
 // EventDetail returns an event summary together with its registrations.
 func (s *Store) EventDetail(ctx context.Context, id int64) (EventSummary, []Registration, error) {
 	ev, err := fetchEvent(ctx, s.pool, id)
@@ -101,7 +164,7 @@ func (s *Store) EventDetail(ctx context.Context, id int64) (EventSummary, []Regi
 	}
 
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, event_id, name, email, status, created_at, cancelled_at
+		SELECT `+registrationColumns+`
 		FROM registrations
 		WHERE event_id = $1
 		ORDER BY created_at ASC, id ASC`, id)
@@ -113,11 +176,10 @@ func (s *Store) EventDetail(ctx context.Context, id int64) (EventSummary, []Regi
 	regs := make([]Registration, 0)
 	confirmed := 0
 	waitlisted := 0
+	positions := map[string]int{}
 	for rows.Next() {
-		var r Registration
-		if err := rows.Scan(
-			&r.ID, &r.EventID, &r.Name, &r.Email, &r.Status, &r.CreatedAt, &r.CancelledAt,
-		); err != nil {
+		r, err := scanRegistration(rows)
+		if err != nil {
 			return EventSummary{}, nil, err
 		}
 		switch r.Status {
@@ -125,10 +187,15 @@ func (s *Store) EventDetail(ctx context.Context, id int64) (EventSummary, []Regi
 			confirmed++
 		case Waitlisted:
 			waitlisted++
-			pos := waitlisted
+			lineKey := ""
+			if ev.Rules.Conflict == ConflictSeatLine && r.WantedSeat != nil {
+				lineKey = *r.WantedSeat
+			}
+			positions[lineKey]++
+			pos := positions[lineKey]
 			r.WaitlistPosition = &pos
 		}
-		regs = append(regs, r)
+		regs = append(regs, *r)
 	}
 	if err := rows.Err(); err != nil {
 		return EventSummary{}, nil, err
@@ -148,42 +215,22 @@ func (s *Store) FetchEvent(ctx context.Context, id int64) (Event, error) {
 	return fetchEvent(ctx, s.pool, id)
 }
 
-// LockEvent returns the event row for update inside tx.
+// LockEvent returns the event row, locked for the rest of tx. Every booking
+// decision takes this lock first. NO KEY keeps it from blocking inserts that
+// only reference the event.
 func LockEvent(ctx context.Context, tx pgx.Tx, id int64) (Event, error) {
-	return fetchEventForUpdate(ctx, tx, id)
+	return scanEvent(tx.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1 FOR NO KEY UPDATE`, id))
 }
 
 func fetchEvent(ctx context.Context, q pgxRunner, id int64) (Event, error) {
-	var ev Event
-	err := q.QueryRow(ctx, `
-		SELECT `+eventColumns+`
-		FROM events
-		WHERE id = $1`, id).
-		Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-			&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Event{}, ErrEventNotFound
-	}
-	if err != nil {
-		return Event{}, err
-	}
-	return ev, nil
+	return scanEvent(q.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1`, id))
 }
 
-func fetchEventForUpdate(ctx context.Context, tx pgx.Tx, id int64) (Event, error) {
+func scanEvent(row pgx.Row) (Event, error) {
 	var ev Event
-	err := tx.QueryRow(ctx, `
-		SELECT `+eventColumns+`
-		FROM events
-		WHERE id = $1
-		FOR UPDATE`, id).
-		Scan(&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
-			&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter, (*flowStepsRaw)(&ev.FlowSteps))
+	err := row.Scan(eventFields(&ev)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, ErrEventNotFound
 	}
-	if err != nil {
-		return Event{}, err
-	}
-	return ev, nil
+	return ev, err
 }

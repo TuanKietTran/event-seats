@@ -14,6 +14,17 @@ var (
 	ErrPastEvent = errors.New("event is in the past")
 	// ErrDuplicateEmail means the email already holds an active seat for the event.
 	ErrDuplicateEmail = errors.New("duplicate email")
+	// ErrPersonLimit means the email already has as many bookings as the
+	// event allows per person.
+	ErrPersonLimit = errors.New("booking limit per person reached")
+	// ErrBookingNotOpen means the booking window has not started.
+	ErrBookingNotOpen = errors.New("booking has not opened yet")
+	// ErrBookingClosed means the booking window is over.
+	ErrBookingClosed = errors.New("booking is closed")
+	// ErrSeatsAssigned means an edit would rename or remove seats people have.
+	ErrSeatsAssigned = errors.New("seats are already booked or held")
+	// ErrTemplateNotFound means no saved template has that key.
+	ErrTemplateNotFound = errors.New("template not found")
 	// ErrRegistrationNotFound means the registration id is unknown.
 	ErrRegistrationNotFound = errors.New("registration not found")
 	// ErrInvalidInput means a required field is missing or malformed.

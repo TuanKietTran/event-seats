@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -100,6 +101,58 @@ func ValidateFlowSteps(steps []FlowStep) ([]FlowStep, error) {
 			return nil, fmt.Errorf("%w: step %d kind must be %q, %q or %q", ErrInvalidInput, i+1, FlowChoice, FlowMulti, FlowText)
 		}
 		out = append(out, s)
+	}
+	return out, nil
+}
+
+// Answers maps a flow step key to what the booker chose: one option id for a
+// choice step, any number for a multi step, one text for a text step.
+type Answers map[string][]string
+
+const maxAnswerLen = 500
+
+// validateAnswers checks a booker's answers against the event's steps and drops
+// empty ones.
+func validateAnswers(steps []FlowStep, answers Answers) (Answers, error) {
+	out := Answers{}
+	known := make(map[string]bool, len(steps))
+	for _, step := range steps {
+		known[step.Key] = true
+		var given []string
+		for _, a := range answers[step.Key] {
+			if a = strings.TrimSpace(a); a != "" {
+				given = append(given, a)
+			}
+		}
+		if len(given) == 0 {
+			if step.Required {
+				return nil, fmt.Errorf("%w: %q needs an answer", ErrInvalidInput, step.Title)
+			}
+			continue
+		}
+		if step.Kind != FlowMulti && len(given) > 1 {
+			return nil, fmt.Errorf("%w: %q takes one answer", ErrInvalidInput, step.Title)
+		}
+		seen := map[string]bool{}
+		for _, a := range given {
+			if step.Kind == FlowText {
+				if len(a) > maxAnswerLen {
+					return nil, fmt.Errorf("%w: the answer to %q is too long", ErrInvalidInput, step.Title)
+				}
+				continue
+			}
+			isOption := slices.ContainsFunc(step.Options, func(o FlowOption) bool { return o.ID == a })
+			if !isOption || seen[a] {
+				return nil, fmt.Errorf("%w: %q is not a valid answer to %q", ErrInvalidInput, a, step.Title)
+			}
+			seen[a] = true
+		}
+		out[step.Key] = given
+	}
+	for key := range answers {
+		if !known[key] {
+			return nil, fmt.Errorf("%w: this event has no step %q", ErrInvalidInput, key)
+		}
 	}
 	return out, nil
 }

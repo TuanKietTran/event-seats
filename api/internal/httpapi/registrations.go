@@ -11,6 +11,11 @@ import (
 type signupRequest struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
+
+	HoldToken   string               `json:"hold_token"`
+	Seat        string               `json:"seat"`
+	VoucherCode string               `json:"voucher_code"`
+	Answers     registration.Answers `json:"answers"`
 }
 
 func (h *handler) signup(w http.ResponseWriter, r *http.Request) {
@@ -24,21 +29,24 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reg, err := h.store.Signup(r.Context(), eventID, req.Name, req.Email)
+	if req.VoucherCode != "" && !h.allowVoucherTry(w, r) {
+		return
+	}
+
+	reg, err := h.store.Book(r.Context(), eventID, registration.BookingRequest{
+		Name:      req.Name,
+		Email:     req.Email,
+		HoldToken: req.HoldToken,
+		Seat:      req.Seat,
+		Voucher:   req.VoucherCode,
+		Answers:   req.Answers,
+	})
 	if err != nil {
-		switch {
-		case errors.Is(err, registration.ErrInvalidInput):
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		case errors.Is(err, registration.ErrEventNotFound):
-			writeError(w, http.StatusNotFound, "not_found", "event not found")
-		case errors.Is(err, registration.ErrPastEvent):
+		if errors.Is(err, registration.ErrPastEvent) {
 			writeError(w, http.StatusUnprocessableEntity, "past_event", "event has already started")
-		case errors.Is(err, registration.ErrDuplicateEmail):
-			writeError(w, http.StatusConflict, "duplicate_email", "email already has an active registration for this event")
-		default:
-			slog.Error("signup", "event_id", eventID, "error", err)
-			writeError(w, http.StatusInternalServerError, "internal", "failed to sign up")
+			return
 		}
+		writeStoreError(w, "signup", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, reg)

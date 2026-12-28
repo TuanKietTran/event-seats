@@ -16,7 +16,7 @@ ALTER TABLE events ADD CONSTRAINT events_flow_steps_is_array
 -- stored, never the token itself.
 CREATE TABLE seat_holds (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    event_id     INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    event_id     BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     seat         TEXT NOT NULL,
     holder_hash  BYTEA NOT NULL,
     selections   JSONB NOT NULL DEFAULT '{}',
@@ -27,34 +27,27 @@ CREATE UNIQUE INDEX uq_seat_holds_event_seat ON seat_holds (event_id, seat);
 CREATE INDEX seat_holds_expires_at_idx ON seat_holds (expires_at);
 
 -- Backfill seats for existing seated events' confirmed/promoted
--- registrations in (created_at, id) order, using the same labelling as
--- web/src/features/events/layout.ts: letters -> "A1", numbers -> "1-1".
-WITH ordered AS (
-    SELECT r.id, r.event_id,
-           ROW_NUMBER() OVER (PARTITION BY r.event_id
-                              ORDER BY r.created_at, r.id) AS pos
+-- registrations in (created_at, id) order. Labels match seatLabel in
+-- internal/registration/seats.go: letters -> "A1" ... "Z1", "AA1"; numbers ->
+-- "1-1".
+WITH placed AS (
+    SELECT r.id, e.row_labels,
+           ((ROW_NUMBER() OVER w - 1) / e.seats_per_row)::int     AS row_no,
+           ((ROW_NUMBER() OVER w - 1) % e.seats_per_row + 1)::int AS place
     FROM registrations r
     JOIN events e ON e.id = r.event_id
     WHERE e.kind = 'seated'
       AND r.status IN ('confirmed', 'promoted')
-      AND r.seat IS NULL
+    WINDOW w AS (PARTITION BY r.event_id ORDER BY r.created_at, r.id)
 )
 UPDATE registrations r
 SET seat = CASE
-        -- row_labels = 'numbers': "1-1", "1-2", "2-1", ...
-        WHEN e.row_labels = 'numbers'
-        THEN (o.pos - 1) / COALESCE(e.seats_per_row, 8) + 1
-             || '-' || ((o.pos - 1) % COALESCE(e.seats_per_row, 8) + 1)
-        -- row_labels = 'letters': "A1", ..., "Z1", then "271", "272", ...
-        WHEN (o.pos - 1) / COALESCE(e.seats_per_row, 8) < 26
-        THEN chr(65 + (o.pos - 1) / COALESCE(e.seats_per_row, 8))
-             || ((o.pos - 1) % COALESCE(e.seats_per_row, 8) + 1)::text
-        ELSE ((o.pos - 1) / COALESCE(e.seats_per_row, 8) + 1)::text
-             || ((o.pos - 1) % COALESCE(e.seats_per_row, 8) + 1)::text
+        WHEN p.row_labels = 'numbers' THEN (p.row_no + 1) || '-' || p.place
+        WHEN p.row_no < 26 THEN chr(65 + p.row_no) || p.place
+        ELSE chr(64 + p.row_no / 26) || chr(65 + p.row_no % 26) || p.place
     END
-FROM ordered o
-JOIN events e ON e.id = o.event_id
-WHERE r.id = o.id;
+FROM placed p
+WHERE r.id = p.id;
 
 -- +goose Down
 DROP TABLE IF EXISTS seat_holds;

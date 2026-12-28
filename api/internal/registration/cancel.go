@@ -79,6 +79,13 @@ func (s *Store) cancelTx(ctx context.Context, tx pgx.Tx, id int64) (*Registratio
 	reg.Status = Cancelled
 	reg.CancelledAt = &now
 
+	// A cancelled booking gives its voucher use back.
+	if _, err := tx.Exec(ctx, `
+		UPDATE voucher_redemptions SET released_at = $2
+		WHERE registration_id = $1 AND released_at IS NULL`, id, now); err != nil {
+		return nil, false, err
+	}
+
 	// Outbox: only a released confirmed seat needs a successor.
 	if wasConfirmed && s.enqueue != nil {
 		if err := s.enqueue(ctx, tx, SeatReleasedJobArgs{
@@ -92,113 +99,18 @@ func (s *Store) cancelTx(ctx context.Context, tx pgx.Tx, id int64) (*Registratio
 	return reg, true, nil
 }
 
-// PromoteNext is the seat.released step. It takes the first waitlisted
-// registration, moves it waitlisted -> promoted -> confirmed, enqueues
-// registration.promoted, and returns whether a seat was awarded.
+// PromoteNext is the seat.released step: it gives one free place to the next
+// person the event's conflict rule picks and reports whether anyone got it.
 func (s *Store) PromoteNext(ctx context.Context, eventID int64) (bool, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	ev, err := fetchEventForUpdate(ctx, tx, eventID)
-	if err != nil {
-		if errors.Is(err, ErrEventNotFound) {
-			slog.Info("seat.released: event not found, leaving seat open", "event_id", eventID)
-			return false, nil
-		}
-		return false, err
-	}
-	if ev.StartsAt.Before(s.nowFn()) {
-		slog.Info("seat.released: event is in the past, leaving seat open", "event_id", eventID)
+	promoted := 0
+	err := s.withEvent(ctx, eventID, func(tx pgx.Tx, ev Event) error {
+		var err error
+		promoted, err = s.settleTx(ctx, tx, ev, 1)
+		return err
+	})
+	if errors.Is(err, ErrEventNotFound) {
+		slog.Info("seat.released: event not found, leaving seat open", "event_id", eventID)
 		return false, nil
 	}
-
-	confirmed, err := countStatusTx(ctx, tx, eventID, Confirmed)
-	if err != nil {
-		return false, err
-	}
-	if confirmed >= ev.Capacity {
-		slog.Info("seat.released: no free seat available", "event_id", eventID, "confirmed", confirmed, "capacity", ev.Capacity)
-		return false, nil
-	}
-
-	reg, err := takeFirstWaitlistedTx(ctx, tx, eventID)
-	if err != nil {
-		if errors.Is(err, ErrNoWaitlisted) {
-			slog.Info("seat.released: waitlist empty, leaving seat open", "event_id", eventID)
-			return false, nil
-		}
-		return false, err
-	}
-
-	applied, err := promoteRegistrationTx(ctx, tx, reg)
-	if err != nil {
-		return false, err
-	}
-	if !applied {
-		return false, nil
-	}
-
-	if s.enqueue != nil {
-		if err := s.enqueue(ctx, tx, PromotedJobArgs{
-			RegistrationID: reg.ID,
-			EventID:        reg.EventID,
-			Name:           reg.Name,
-			Email:          reg.Email,
-		}); err != nil {
-			return false, err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-// takeFirstWaitlistedTx takes the earliest waitlisted registration by
-// created_at, skipping rows already locked by another worker.
-func takeFirstWaitlistedTx(ctx context.Context, tx pgx.Tx, eventID int64) (*Registration, error) {
-	var reg Registration
-	err := tx.QueryRow(ctx, `
-		SELECT id, event_id, name, email, status, created_at, cancelled_at
-		FROM registrations
-		WHERE event_id = $1 AND status = $2
-		ORDER BY created_at ASC, id ASC
-		FOR UPDATE SKIP LOCKED
-		LIMIT 1`, eventID, Waitlisted).
-		Scan(&reg.ID, &reg.EventID, &reg.Name, &reg.Email, &reg.Status, &reg.CreatedAt, &reg.CancelledAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNoWaitlisted
-	}
-	return &reg, err
-}
-
-// promoteRegistrationTx moves waitlisted -> promoted -> confirmed.
-func promoteRegistrationTx(ctx context.Context, tx pgx.Tx, reg *Registration) (bool, error) {
-	if !CanTransition(Waitlisted, Promoted) || !CanTransition(Promoted, Confirmed) {
-		return false, fmt.Errorf("registration %d: cannot promote", reg.ID)
-	}
-	tag, err := tx.Exec(ctx, `
-		UPDATE registrations SET status = $2
-		WHERE id = $1 AND status = $3`, reg.ID, Promoted, Waitlisted)
-	if err != nil {
-		return false, err
-	}
-	if tag.RowsAffected() == 0 {
-		return false, nil // already applied; idempotent no-op
-	}
-	tag, err = tx.Exec(ctx, `
-		UPDATE registrations SET status = $2
-		WHERE id = $1 AND status = $3`, reg.ID, Confirmed, Promoted)
-	if err != nil {
-		return false, err
-	}
-	if tag.RowsAffected() == 0 {
-		return false, fmt.Errorf("registration %d: promotion stuck at %s", reg.ID, Promoted)
-	}
-	reg.Status = Confirmed
-	return true, nil
+	return promoted > 0 && err == nil, err
 }

@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -41,61 +39,6 @@ type SeatHold struct {
 	HoldToken string `json:"-"`
 }
 
-var (
-	letterSeatRe = regexp.MustCompile(`^([A-Z]+)([0-9]+)$`)
-	numberSeatRe = regexp.MustCompile(`^([0-9]+)-([0-9]+)$`)
-)
-
-// seatIndex returns the 1-based confirmation-order position of a seat label
-// on the given layout, or an error when the label does not exist. It mirrors
-// web/src/features/events/layout.ts seatLabel in reverse.
-func seatIndex(seat string, ev Event) (int, error) {
-	seats := 1
-	if ev.SeatsPerRow != nil {
-		seats = *ev.SeatsPerRow
-	}
-	row, pos := -1, 0
-	labels := RowLabels("")
-	if ev.RowLabels != nil {
-		labels = *ev.RowLabels
-	}
-	switch {
-	case labels == RowLabelsNumbers:
-		m := numberSeatRe.FindStringSubmatch(seat)
-		if m == nil {
-			return 0, fmt.Errorf("%w: %q is not a seat of this event", ErrInvalidInput, seat)
-		}
-		row, _ = strconv.Atoi(m[1])
-		pos, _ = strconv.Atoi(m[2])
-		if row < 1 {
-			return 0, fmt.Errorf("%w: %q is not a seat of this event", ErrInvalidInput, seat)
-		}
-		row-- // row is 1-based here, seatIndex wants 0-based
-	case labels == RowLabelsLetters:
-		m := letterSeatRe.FindStringSubmatch(seat)
-		if m == nil {
-			return 0, fmt.Errorf("%w: %q is not a seat of this event", ErrInvalidInput, seat)
-		}
-		prefix, posStr := m[1], m[2]
-		if len(prefix) == 1 {
-			row = int(prefix[0] - 'A')
-		} else {
-			n, err := strconv.Atoi(prefix)
-			if err != nil || n < 1 {
-				return 0, fmt.Errorf("%w: %q is not a seat of this event", ErrInvalidInput, seat)
-			}
-			row = n - 1
-		}
-		pos, _ = strconv.Atoi(posStr)
-	default:
-		return 0, fmt.Errorf("%w: event has no seat layout", ErrInvalidInput)
-	}
-	if row < 0 || pos < 1 || pos > seats {
-		return 0, fmt.Errorf("%w: %q is not a seat of this event", ErrInvalidInput, seat)
-	}
-	return row*seats + pos, nil
-}
-
 // seatHash derives the stored hash of a hold token.
 func seatHash(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
@@ -110,187 +53,137 @@ func (s *Store) effectiveHoldTTL() time.Duration {
 	return DefaultHoldTTL
 }
 
-// CreateSeatHold locks a seat of a seated event for the caller in one
-// transaction: expired holds of the event are cleaned up first, then the seat
-// is validated against the layout and capacity, then the hold is inserted
-// under the event row lock. It returns the one-time hold token.
+// CreateSeatHold reserves a seat for the caller while they check out. The event
+// row lock serializes holds, bookings and promotions, so two people can never
+// win the same seat, and a seat somebody already waits for is not up for grabs.
+// It returns the one-time hold token.
 func (s *Store) CreateSeatHold(ctx context.Context, eventID int64, seat string) (*SeatHold, error) {
 	seat = strings.TrimSpace(seat)
-	if seat == "" {
-		return nil, fmt.Errorf("%w: seat is required", ErrInvalidInput)
-	}
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	// The event row lock serializes holds, signups and promotions so two
-	// people can never win the same seat.
-	ev, err := LockEvent(ctx, tx, eventID)
-	if err != nil {
-		return nil, err
-	}
-	if ev.Kind != KindSeated {
-		return nil, fmt.Errorf("%w: general events have no seat holds", ErrInvalidInput)
-	}
-
-	now := s.nowFn()
-	if _, err := tx.Exec(ctx, `
-		DELETE FROM seat_holds WHERE event_id = $1 AND expires_at <= $2`,
-		eventID, now); err != nil {
-		return nil, err
-	}
-
-	idx, err := seatIndex(seat, ev)
-	if err != nil {
-		return nil, err
-	}
-	if idx > ev.Capacity {
-		return nil, fmt.Errorf("%w: %q does not exist on this event", ErrInvalidInput, seat)
-	}
-
-	var taken bool
-	err = tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM registrations
-			WHERE event_id = $1 AND seat = $2
-			  AND status IN ('confirmed', 'promoted')
-		)`, eventID, seat).Scan(&taken)
-	if err != nil {
-		return nil, err
-	}
-	if taken {
-		return nil, ErrSeatTaken
-	}
-
-	var free int
-	err = tx.QueryRow(ctx, `
-		SELECT $3 - (
-			(SELECT COUNT(*) FROM registrations
-			 WHERE event_id = $1 AND status IN ('confirmed', 'promoted'))
-			+ (SELECT COUNT(*) FROM seat_holds
-			    WHERE event_id = $1 AND expires_at > $2)
-		)`, eventID, now, ev.Capacity).Scan(&free)
-	if err != nil {
-		return nil, err
-	}
-	if free <= 0 {
-		return nil, ErrNoSeats
-	}
-
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
 		return nil, err
 	}
-	token := hex.EncodeToString(tokenBytes)
-	expiresAt := now.Add(s.effectiveHoldTTL())
+	hold := &SeatHold{Seat: seat, HoldToken: hex.EncodeToString(tokenBytes)}
 
-	var stored time.Time
-	err = tx.QueryRow(ctx, `
-		INSERT INTO seat_holds (event_id, seat, holder_hash, expires_at)
-		VALUES ($1, $2, $3, $4)
-		RETURNING expires_at`,
-		eventID, seat, seatHash(token), expiresAt).Scan(&stored)
-	if err != nil {
-		if isUniqueViolation(err) {
-			// Lost a race despite the event lock; treat as taken.
-			return nil, ErrSeatTaken
+	err := s.withEvent(ctx, eventID, func(tx pgx.Tx, ev Event) error {
+		now := s.nowFn()
+		if err := ev.checkOpen(now); err != nil {
+			return err
 		}
-		return nil, err
-	}
+		if ev.Rules.SeatChoice != SeatPick {
+			return fmt.Errorf("%w: this event does not let people pick seats", ErrInvalidInput)
+		}
+		if _, err := seatIndex(seat, ev); err != nil {
+			return err
+		}
+		if _, err := s.dropExpiredHoldsTx(ctx, tx, ev); err != nil {
+			return err
+		}
+		a, err := available(ctx, tx, ev, now)
+		if err != nil {
+			return err
+		}
+		if a.places == 0 {
+			return ErrNoSeats
+		}
+		l, err := waitingLine(ctx, tx, ev.ID)
+		if err != nil {
+			return err
+		}
+		if !a.free(seat) || l.ahead(ev, seat) {
+			return ErrSeatTaken
+		}
 
-	if err := tx.Commit(ctx); err != nil {
+		ttl := s.effectiveHoldTTL()
+		if ev.Rules.HoldMinutes > 0 {
+			ttl = time.Duration(ev.Rules.HoldMinutes) * time.Minute
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO seat_holds (event_id, seat, holder_hash, expires_at)
+			VALUES ($1, $2, $3, $4)
+			RETURNING expires_at`,
+			eventID, seat, seatHash(hold.HoldToken), now.Add(ttl)).Scan(&hold.ExpiresAt)
+	})
+	if err != nil {
 		return nil, err
 	}
-	return &SeatHold{Seat: seat, ExpiresAt: stored, HoldToken: token}, nil
+	return hold, nil
 }
 
-// ReleaseSeatHold deletes the hold identified by the token and returns its
-// seat. An unknown, already released or expired token is ErrHoldNotFound.
+// ReleaseSeatHold gives up the hold identified by the token, offers the seat to
+// the waitlist and returns the seat. An unknown, already released or expired
+// token is ErrHoldNotFound.
 func (s *Store) ReleaseSeatHold(ctx context.Context, token string) (string, error) {
-	if token == "" {
-		return "", ErrHoldNotFound
-	}
-	var seat string
-	err := s.pool.QueryRow(ctx, `
-		DELETE FROM seat_holds
-		WHERE holder_hash = $1 AND expires_at > now()
-		RETURNING seat`, seatHash(token)).Scan(&seat)
+	var eventID int64
+	err := s.pool.QueryRow(ctx, `SELECT event_id FROM seat_holds WHERE holder_hash = $1`, seatHash(token)).Scan(&eventID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrHoldNotFound
 	}
 	if err != nil {
 		return "", err
 	}
-	return seat, nil
+	var seat string
+	err = s.withEvent(ctx, eventID, func(tx pgx.Tx, ev Event) error {
+		var err error
+		if seat, err = s.claimSeatHoldTx(ctx, tx, ev.ID, token); err != nil {
+			return err
+		}
+		_, err = s.settleTx(ctx, tx, ev, 1)
+		return err
+	})
+	return seat, err
 }
 
-// ClaimSeatHold returns the seat held by the token, but only if the hold is
-// still live and belongs to the given event. It is used inside the signup
-// transaction to bind the held seat to the registration.
+// claimSeatHoldTx ends a live hold of the event and returns its seat, which is
+// free for the rest of tx to book or hand on.
 func (s *Store) claimSeatHoldTx(ctx context.Context, tx pgx.Tx, eventID int64, token string) (string, error) {
-	if token == "" {
-		return "", ErrHoldNotFound
-	}
 	var seat string
 	err := tx.QueryRow(ctx, `
-		SELECT seat FROM seat_holds
-		WHERE holder_hash = $1 AND event_id = $2 AND expires_at > now()`,
-		seatHash(token), eventID).Scan(&seat)
+		DELETE FROM seat_holds
+		WHERE holder_hash = $1 AND event_id = $2 AND expires_at > $3
+		RETURNING seat`, seatHash(token), eventID, s.nowFn()).Scan(&seat)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrHoldNotFound
 	}
-	if err != nil {
-		return "", err
-	}
-	return seat, nil
+	return seat, err
 }
 
-// ReleaseHoldTx deletes the hold row for the token within the given
-// transaction. It tolerates an already-expired or missing row.
-func ReleaseHoldTx(ctx context.Context, tx pgx.Tx, token string) error {
-	if token == "" {
-		return nil
-	}
-	_, err := tx.Exec(ctx, `DELETE FROM seat_holds WHERE holder_hash = $1`, seatHash(token))
-	return err
+// SeatMap is who-less seat information: labels only, never a holder.
+type SeatMap struct {
+	Held  []string // reserved during someone's checkout
+	Taken []string // booked
+	// Waiting is how many people wait for a particular seat.
+	Waiting map[string]int
 }
 
-// SeatAvailability returns the seats actively held and the seats confirmed
-// or promoted, as labels only: no holder information is ever returned.
-func (s *Store) SeatAvailability(ctx context.Context, eventID int64) (held, taken []string, err error) {
+// SeatAvailability returns the seat map of an event.
+func (s *Store) SeatAvailability(ctx context.Context, eventID int64) (SeatMap, error) {
+	m := SeatMap{Waiting: map[string]int{}}
 	rows, err := s.pool.Query(ctx, `
-		SELECT seat FROM seat_holds
-		WHERE event_id = $1 AND expires_at > now()
-		ORDER BY seat`, eventID)
+		SELECT 'held', seat, 1 FROM seat_holds WHERE event_id = $1 AND expires_at > $2
+		UNION ALL
+		SELECT 'taken', seat, 1 FROM registrations
+		WHERE event_id = $1 AND seat IS NOT NULL AND status IN ('confirmed', 'promoted')
+		UNION ALL
+		SELECT 'waiting', wanted_seat, count(*) FROM registrations
+		WHERE event_id = $1 AND wanted_seat IS NOT NULL AND status = 'waitlisted'
+		GROUP BY wanted_seat
+		ORDER BY 1, 2`, eventID, s.nowFn())
 	if err != nil {
-		return nil, nil, err
+		return m, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var seat string
-		if err := rows.Scan(&seat); err != nil {
-			return nil, nil, err
+	var state, seat string
+	var n int
+	_, err = pgx.ForEachRow(rows, []any{&state, &seat, &n}, func() error {
+		switch state {
+		case "held":
+			m.Held = append(m.Held, seat)
+		case "taken":
+			m.Taken = append(m.Taken, seat)
+		default:
+			m.Waiting[seat] = n
 		}
-		held = append(held, seat)
-	}
-	rows, err = s.pool.Query(ctx, `
-		SELECT seat FROM registrations
-		WHERE event_id = $1 AND seat IS NOT NULL
-		  AND status IN ('confirmed', 'promoted')
-		ORDER BY seat`, eventID)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var seat string
-		if err := rows.Scan(&seat); err != nil {
-			return nil, nil, err
-		}
-		taken = append(taken, seat)
-	}
-	return held, taken, rows.Err()
+		return nil
+	})
+	return m, err
 }

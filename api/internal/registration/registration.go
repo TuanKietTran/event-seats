@@ -69,9 +69,15 @@ type Registration struct {
 	Email            string     `json:"email"`
 	Status           Status     `json:"status"`
 	Seat             *string    `json:"seat,omitempty"`
+	WantedSeat       *string    `json:"wanted_seat,omitempty"` // the seat waited for, if any
 	WaitlistPosition *int       `json:"waitlist_position,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	CancelledAt      *time.Time `json:"cancelled_at"`
+
+	// Answers holds the picked options (or the text) per flow step key.
+	Answers       Answers `json:"answers,omitempty"`
+	PriceMinor    int64   `json:"price_minor"`
+	DiscountMinor int64   `json:"discount_minor"`
 
 	// AccessToken is returned once, by Signup, and never stored in the clear.
 	AccessToken string `json:"access_token,omitempty"`
@@ -121,6 +127,22 @@ type Event struct {
 	// FlowSteps is the configurable booking flow shown between seat
 	// picking and checkout. Empty for the plain cinema flow.
 	FlowSteps []FlowStep `json:"flow_steps"`
+
+	// Template is the scenario the event was created from; Rules are its own
+	// copy of the booking rules.
+	Template string `json:"template"`
+	Rules    Rules  `json:"rules"`
+	// Series and Venue group events: one film at many branches, one tour in
+	// many cities.
+	Series string `json:"series"`
+	Venue  string `json:"venue"`
+	// PriceMinor is the price of one place in minor units of Currency.
+	PriceMinor int64  `json:"price_minor"`
+	Currency   string `json:"currency"`
+	// Bookings are taken from BookingOpensAt until BookingClosesAt; nil means
+	// no limit on that side.
+	BookingOpensAt  *time.Time `json:"booking_opens_at"`
+	BookingClosesAt *time.Time `json:"booking_closes_at"`
 }
 
 // EventSummary adds live seat counts and past status to an Event.

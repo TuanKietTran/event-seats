@@ -74,6 +74,9 @@ func (w *notifyWorker) Work(ctx context.Context, job *river.Job[NotifyJobArgs]) 
 		return nil
 	}
 	subject := fmt.Sprintf("Your registration for %s", ev.Title)
+	if reg.Seat != nil {
+		status += ", seat " + *reg.Seat + ","
+	}
 	text := fmt.Sprintf("Hello %s,\n\nYou are %s for %s.\n\nTo cancel, use \"Cancel my seat\" on the site and we will email you a one-time cancel link.\n", reg.Name, status, ev.Title)
 	if err := w.mail.Send(ctx, reg.Email, subject, text); err != nil {
 		if errors.Is(err, mail.ErrDisabled) {

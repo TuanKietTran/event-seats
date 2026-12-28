@@ -27,214 +27,197 @@ func validateSignupInput(name, email string) (string, string, error) {
 	return name, email, nil
 }
 
-// Signup runs the signup saga in one transaction, without a seat hold.
+// BookingRequest is one booking of one place.
+type BookingRequest struct {
+	Name  string
+	Email string
+	// HoldToken books the seat held with CreateSeatHold.
+	HoldToken string
+	// Seat asks for one seat without holding it first; when it is gone the
+	// booking waits for it if the event keeps a waitlist. Empty means any.
+	Seat    string
+	Voucher string
+	Answers Answers
+}
+
+// Signup books any place for name.
 func (s *Store) Signup(ctx context.Context, eventID int64, name, email string) (*Registration, error) {
-	return s.signup(ctx, eventID, name, email, "")
+	return s.Book(ctx, eventID, BookingRequest{Name: name, Email: email})
 }
 
-// SignupWithHold runs the same saga while claiming a seat previously held via
-// CreateSeatHold: the token is validated and the hold released in the very
-// same transaction that confirms the registration on that seat. An empty
-// token behaves exactly like Signup.
+// Book runs the signup saga in one transaction: check the event is open and the
+// person may book, check the answers and the voucher, then the pivot, which
+// confirms a place or puts the person in line. The notification job is an
+// outbox entry of the very same transaction.
 //
-// ValidateEvent rejects an unknown or past event; the seat step is the pivot
-// and is never rolled back; the notification job is an outbox entry of the
-// very same transaction.
-func (s *Store) SignupWithHold(ctx context.Context, eventID int64, name, email, holdToken string) (*Registration, error) {
-	return s.signup(ctx, eventID, name, email, holdToken)
-}
-
-func (s *Store) signup(ctx context.Context, eventID int64, name, email, holdToken string) (*Registration, error) {
-	name, email, err := validateSignupInput(name, email)
+// A booking for a past event or over the per-person limit is recorded as
+// rejected; every other refusal leaves no trace.
+func (s *Store) Book(ctx context.Context, eventID int64, req BookingRequest) (*Registration, error) {
+	name, email, err := validateSignupInput(req.Name, req.Email)
 	if err != nil {
 		return nil, err
 	}
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, err
+	if req.HoldToken != "" && req.Seat != "" {
+		return nil, fmt.Errorf("%w: send hold_token or seat, not both", ErrInvalidInput)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	// Lock the event row up front so capacity checks, duplicate checks, and
-	// cancellations serialize cleanly without deadlocks.
-	ev, err := LockEvent(ctx, tx, eventID)
-	if err != nil {
-		return nil, err
-	}
-
 	token, tokenHash, err := newAccessToken()
 	if err != nil {
 		return nil, err
 	}
+
 	reg := &Registration{EventID: eventID, Name: name, Email: email, Status: Requested}
-	err = tx.QueryRow(ctx, `
-		INSERT INTO registrations (event_id, name, email, status, access_token_hash)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at`, eventID, name, email, Requested, tokenHash).
-		Scan(&reg.ID, &reg.CreatedAt)
-	if err != nil {
-		return nil, err
-	}
-
-	// ValidateEvent: past events reject the registration.
-	if ev.StartsAt.Before(s.nowFn()) {
-		if err := setStatusTx(ctx, tx, reg.ID, Rejected); err != nil {
-			return nil, err
-		}
-		reg.Status = Rejected
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
-		}
-		return reg, fmt.Errorf("%w: %s", ErrPastEvent, ev.Title)
-	}
-
-	// One active registration per email per event.
-	hasActive, err := hasActiveEmailTx(ctx, tx, eventID, email)
-	if err != nil {
-		return nil, err
-	}
-	if hasActive {
-		if err := setStatusTx(ctx, tx, reg.ID, Rejected); err != nil {
-			return nil, err
-		}
-		reg.Status = Rejected
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
-		}
-		return reg, ErrDuplicateEmail
-	}
-
-	// The pivot: either claim the pre-held seat or run the normal capacity
-	// check. Never rolled back from here on.
-	if holdToken != "" {
-		seat, err := s.claimSeatHoldTx(ctx, tx, eventID, holdToken)
+	var refused error // committed together with the rejected registration
+	err = s.withEvent(ctx, eventID, func(tx pgx.Tx, ev Event) error {
+		reg.PriceMinor = ev.PriceMinor
+		err := tx.QueryRow(ctx, `
+			INSERT INTO registrations (event_id, name, email, status, access_token_hash, price_minor)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			RETURNING id, created_at`, eventID, name, email, Requested, tokenHash, ev.PriceMinor).
+			Scan(&reg.ID, &reg.CreatedAt)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := confirmWithSeatTx(ctx, tx, reg.ID, seat); err != nil {
-			return nil, err
+
+		if refused, err = s.mayBookTx(ctx, tx, ev, email); err != nil {
+			return err
 		}
-		if err := ReleaseHoldTx(ctx, tx, holdToken); err != nil {
-			return nil, err
+		if refused != nil {
+			reg.Status = Rejected
+			return moveRequestedTx(ctx, tx, reg)
 		}
-		reg.Status = Confirmed
-		reg.Seat = &seat
-	} else {
-		status, err := reserveSeatTx(ctx, tx, reg.ID, ev)
-		if err != nil {
-			if isUniqueViolation(err) {
-				return nil, ErrDuplicateEmail
+		// A hold made while booking was open may still be checked out.
+		if err := ev.checkOpen(s.nowFn()); err != nil && req.HoldToken == "" {
+			return err
+		}
+
+		if reg.Answers, err = validateAnswers(ev.FlowSteps, req.Answers); err != nil {
+			return err
+		}
+		if err := s.allocateTx(ctx, tx, ev, reg, req); err != nil {
+			return err
+		}
+		// Last, so the voucher row is locked as briefly as possible.
+		if reg.DiscountMinor, err = s.redeemTx(ctx, tx, ev, reg.ID, req.Voucher, email); err != nil {
+			return err
+		}
+		if err := moveRequestedTx(ctx, tx, reg); err != nil {
+			return err
+		}
+		if reg.Status == Waitlisted {
+			pos, err := waitlistPositionTx(ctx, tx, reg)
+			if err != nil {
+				return err
 			}
-			return nil, err
+			reg.WaitlistPosition = &pos
 		}
-		reg.Status = status
-	}
-
-	if reg.Status == Waitlisted {
-		pos, err := waitlistPositionTx(ctx, tx, reg.EventID, reg.CreatedAt, reg.ID)
-		if err != nil {
-			return nil, err
+		if s.enqueue == nil {
+			return nil
 		}
-		reg.WaitlistPosition = &pos
-	}
-
-	// Outbox: enqueue registration.notify inside the same transaction.
-	if s.enqueue != nil {
-		if err := s.enqueue(ctx, tx, NotifyJobArgs{
-			RegistrationID: reg.ID,
-			EventID:        ev.ID,
-			Name:           name,
-			Email:          email,
-		}); err != nil {
-			return nil, err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
+		return s.enqueue(ctx, tx, NotifyJobArgs{RegistrationID: reg.ID, EventID: ev.ID, Name: name, Email: email})
+	})
+	if err != nil {
 		return nil, err
+	}
+	if refused != nil {
+		return reg, refused
 	}
 	reg.AccessToken = token
 	return reg, nil
 }
 
-func hasActiveEmailTx(ctx context.Context, tx pgx.Tx, eventID int64, email string) (bool, error) {
-	var exists bool
-	err := tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM registrations
-			WHERE event_id = $1
-			  AND lower(email) = lower($2)
-			  AND status IN ('confirmed', 'waitlisted', 'promoted')
-		)`, eventID, email).Scan(&exists)
-	return exists, err
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
-}
-
-// reserveSeatTx is the pivot of the signup saga. A new signup is confirmed
-// directly only when there is a free seat AND nobody is waitlisted for the
-// event; if anyone is waiting, the newcomer joins the end of the waitlist and
-// the seat.released promotion job fills free seats first in first out.
-func reserveSeatTx(ctx context.Context, tx pgx.Tx, id int64, ev Event) (Status, error) {
-	confirmed, err := countStatusTx(ctx, tx, ev.ID, Confirmed)
-	if err != nil {
-		return "", err
+// mayBookTx returns why this person cannot book ev at all, if so.
+func (s *Store) mayBookTx(ctx context.Context, tx pgx.Tx, ev Event, email string) (refused, err error) {
+	if ev.StartsAt.Before(s.nowFn()) {
+		return fmt.Errorf("%w: %s", ErrPastEvent, ev.Title), nil
 	}
-	if confirmed < ev.Capacity {
-		waitlisted, err := countStatusTx(ctx, tx, ev.ID, Waitlisted)
+	var active int
+	err = tx.QueryRow(ctx, `
+		SELECT count(*) FROM registrations
+		WHERE event_id = $1 AND lower(email) = lower($2)
+		  AND status IN ('confirmed', 'waitlisted', 'promoted')`, ev.ID, email).Scan(&active)
+	switch {
+	case err != nil || active < ev.Rules.MaxPerPerson:
+		return nil, err
+	case ev.Rules.MaxPerPerson == 1:
+		return ErrDuplicateEmail, nil
+	default:
+		return fmt.Errorf("%w: at most %d per person", ErrPersonLimit, ev.Rules.MaxPerPerson), nil
+	}
+}
+
+// allocateTx is the pivot of the saga: it sets reg's status and seat.
+func (s *Store) allocateTx(ctx context.Context, tx pgx.Tx, ev Event, reg *Registration, req BookingRequest) error {
+	if req.HoldToken != "" {
+		seat, err := s.claimSeatHoldTx(ctx, tx, ev.ID, req.HoldToken)
 		if err != nil {
-			return "", err
+			return err
 		}
-		if waitlisted == 0 {
-			if err := setStatusTx(ctx, tx, id, Confirmed); err != nil {
-				return "", err
-			}
-			return Confirmed, nil
-		}
+		reg.Status, reg.Seat = Confirmed, &seat
+		return nil
 	}
-	if err := setStatusTx(ctx, tx, id, Waitlisted); err != nil {
-		return "", err
-	}
-	return Waitlisted, nil
-}
 
-// confirmWithSeatTx pins a registration to a seat and confirms it.
-func confirmWithSeatTx(ctx context.Context, tx pgx.Tx, id int64, seat string) error {
-	if !CanTransition(Requested, Confirmed) {
-		return fmt.Errorf("registration %d: cannot go %s -> %s", id, Requested, Confirmed)
-	}
-	tag, err := tx.Exec(ctx, `
-		UPDATE registrations SET status = $2, seat = $3
-		WHERE id = $1 AND status = $4`, id, Confirmed, seat, Requested)
-	if err != nil {
-		if isUniqueViolation(err) {
-			return ErrSeatTaken
+	wanted := strings.TrimSpace(req.Seat)
+	if wanted != "" {
+		if ev.Rules.SeatChoice != SeatPick {
+			return fmt.Errorf("%w: this event does not let people pick seats", ErrInvalidInput)
 		}
+		if _, err := seatIndex(wanted, ev); err != nil {
+			return err
+		}
+	}
+	if _, err := s.dropExpiredHoldsTx(ctx, tx, ev); err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("registration %d: seat step %s not applied", id, Confirmed)
+	a, err := available(ctx, tx, ev, s.nowFn())
+	if err != nil {
+		return err
+	}
+	l, err := waitingLine(ctx, tx, ev.ID)
+	if err != nil {
+		return err
+	}
+	seat, wait, err := place(ev, a, l, wanted)
+	if err != nil {
+		return err
+	}
+	reg.Status, reg.Seat = Confirmed, seat
+	if wait {
+		reg.Status = Waitlisted
+		if wanted != "" {
+			reg.WantedSeat = &wanted
+		}
 	}
 	return nil
 }
 
-// setStatusTx applies a requested -> X transition to a transient registration.
-func setStatusTx(ctx context.Context, tx pgx.Tx, id int64, to Status) error {
-	if !CanTransition(Requested, to) {
-		return fmt.Errorf("registration %d: cannot go %s -> %s", id, Requested, to)
+func isUniqueViolation(err error) bool     { return isPgCode(err, "23505") }
+func isForeignKeyViolation(err error) bool { return isPgCode(err, "23503") }
+
+func isPgCode(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
+}
+
+// moveRequestedTx writes the outcome of the saga: requested -> reg.Status with
+// everything decided on the way.
+func moveRequestedTx(ctx context.Context, tx pgx.Tx, reg *Registration) error {
+	if !CanTransition(Requested, reg.Status) {
+		return fmt.Errorf("registration %d: cannot go %s -> %s", reg.ID, Requested, reg.Status)
+	}
+	answers := reg.Answers
+	if answers == nil {
+		answers = Answers{}
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE registrations SET status = $2
-		WHERE id = $1 AND status = $3`, id, to, Requested)
+		UPDATE registrations
+		SET status = $2, seat = $4, wanted_seat = $5, answers = $6, discount_minor = $7
+		WHERE id = $1 AND status = $3`,
+		reg.ID, reg.Status, Requested, reg.Seat, reg.WantedSeat, answers, reg.DiscountMinor)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("registration %d: seat step %s not applied", id, to)
+		return fmt.Errorf("registration %d: seat step %s not applied", reg.ID, reg.Status)
 	}
 	return nil
 }

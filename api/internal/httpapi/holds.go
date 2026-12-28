@@ -1,13 +1,10 @@
 package httpapi
 
 import (
-	"errors"
-	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
-
-	"github.com/TuanKietTran/event-seats/api/internal/registration"
 )
 
 // createHoldRequest is the seat pick.
@@ -15,10 +12,14 @@ type createHoldRequest struct {
 	Seat string `json:"seat"`
 }
 
-// holdHandler locks a seat of a seated event for the caller.
+// createHold locks a seat of a seated event for the caller.
 func (h *handler) createHold(w http.ResponseWriter, r *http.Request) {
 	eventID, ok := parseIDParam(w, r, "eventID")
 	if !ok {
+		return
+	}
+	if !h.holdLimiter.allow(clientIP(r), time.Now()) {
+		writeError(w, http.StatusTooManyRequests, "too_many_requests", "too many seat picks, try again in a minute")
 		return
 	}
 	var req createHoldRequest
@@ -28,19 +29,7 @@ func (h *handler) createHold(w http.ResponseWriter, r *http.Request) {
 	}
 	hold, err := h.store.CreateSeatHold(r.Context(), eventID, req.Seat)
 	if err != nil {
-		switch {
-		case errors.Is(err, registration.ErrEventNotFound):
-			writeError(w, http.StatusNotFound, "not_found", "event not found")
-		case errors.Is(err, registration.ErrSeatTaken):
-			writeError(w, http.StatusConflict, "seat_taken", "the seat is taken")
-		case errors.Is(err, registration.ErrNoSeats):
-			writeError(w, http.StatusConflict, "no_seats", "no seats are left")
-		case errors.Is(err, registration.ErrInvalidInput):
-			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		default:
-			slog.Error("create seat hold", "event_id", eventID, "error", err)
-			writeError(w, http.StatusInternalServerError, "internal", "failed to create hold")
-		}
+		writeStoreError(w, "create seat hold", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -59,12 +48,7 @@ func (h *handler) releaseHold(w http.ResponseWriter, r *http.Request) {
 	}
 	seat, err := h.store.ReleaseSeatHold(r.Context(), token)
 	if err != nil {
-		if errors.Is(err, registration.ErrHoldNotFound) {
-			writeError(w, http.StatusNotFound, "not_found", "hold not found")
-			return
-		}
-		slog.Error("release seat hold", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal", "failed to release hold")
+		writeStoreError(w, "release seat hold", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"released": seat})

@@ -74,8 +74,12 @@ func main() {
 // runSeed loads the demo events and exits. It does not start the queue or the
 // server, so no notification jobs are created for the demo people.
 func runSeed(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
-	res, err := seed.Run(ctx, registration.NewStore(pool), seed.Demo(), time.Now())
+	store := registration.NewStore(pool)
+	res, err := seed.Run(ctx, store, seed.Demo(), time.Now())
 	if err != nil {
+		return err
+	}
+	if err := seed.RunVouchers(ctx, store, seed.Vouchers()); err != nil {
 		return err
 	}
 	logger.Info("seed done", "created", res.Created, "already there", res.Skipped)
@@ -105,6 +109,8 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 	if err := q.Start(ctx); err != nil {
 		return err
 	}
+
+	go sweepHolds(ctx, store, logger)
 
 	auth := adminHandlerFor(cfg, logger)
 	router := httpapi.NewRouterWithOptions(pool, store, q.Started, webui.FS(), auth, httpapi.Options{
@@ -148,6 +154,26 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 		runErr = err
 	}
 	return runErr
+}
+
+// sweepHolds passes the seats of expired holds on to waiting people. Every
+// replica may run it: the event row lock keeps them from handing out a seat
+// twice.
+func sweepHolds(ctx context.Context, store *registration.Store, logger *slog.Logger) {
+	tick := time.NewTicker(10 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if n, err := store.SweepHolds(ctx); err != nil && ctx.Err() == nil {
+				logger.Error("sweep holds", "error", err)
+			} else if n > 0 {
+				logger.Info("expired holds went to the waitlist", "promoted", n)
+			}
+		}
+	}
 }
 
 // adminHandlerFor builds the admin session handler from config. When no

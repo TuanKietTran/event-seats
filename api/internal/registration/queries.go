@@ -3,7 +3,6 @@ package registration
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,7 +16,7 @@ func (s *Store) Registration(ctx context.Context, id int64) (*Registration, erro
 		return nil, err
 	}
 	if reg.Status == Waitlisted {
-		pos, err := waitlistPositionTx(ctx, s.pool, reg.EventID, reg.CreatedAt, reg.ID)
+		pos, err := waitlistPositionTx(ctx, s.pool, reg)
 		if err != nil {
 			return nil, err
 		}
@@ -31,12 +30,15 @@ func (s *Store) WaitlistedCount(ctx context.Context, eventID int64) (int, error)
 	return countStatusTx(ctx, s.pool, eventID, Waitlisted)
 }
 
-func fetchRegistrationTx(ctx context.Context, q pgxRunner, id int64) (*Registration, error) {
+// registrationColumns lists the registration columns every read returns, in
+// scan order.
+const registrationColumns = `id, event_id, name, email, status, seat, wanted_seat, answers,
+	price_minor, discount_minor, created_at, cancelled_at`
+
+func scanRegistration(row pgx.Row) (*Registration, error) {
 	var reg Registration
-	err := q.QueryRow(ctx, `
-		SELECT id, event_id, name, email, status, created_at, cancelled_at
-		FROM registrations WHERE id = $1`, id).
-		Scan(&reg.ID, &reg.EventID, &reg.Name, &reg.Email, &reg.Status, &reg.CreatedAt, &reg.CancelledAt)
+	err := row.Scan(&reg.ID, &reg.EventID, &reg.Name, &reg.Email, &reg.Status, &reg.Seat, &reg.WantedSeat,
+		&reg.Answers, &reg.PriceMinor, &reg.DiscountMinor, &reg.CreatedAt, &reg.CancelledAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrRegistrationNotFound
 	}
@@ -44,33 +46,27 @@ func fetchRegistrationTx(ctx context.Context, q pgxRunner, id int64) (*Registrat
 		return nil, err
 	}
 	return &reg, nil
+}
+
+func fetchRegistrationTx(ctx context.Context, q pgxRunner, id int64) (*Registration, error) {
+	return scanRegistration(q.QueryRow(ctx, `SELECT `+registrationColumns+` FROM registrations WHERE id = $1`, id))
 }
 
 func fetchRegistrationForUpdateTx(ctx context.Context, tx pgx.Tx, id int64) (*Registration, error) {
-	var reg Registration
-	err := tx.QueryRow(ctx, `
-		SELECT id, event_id, name, email, status, created_at, cancelled_at
-		FROM registrations WHERE id = $1
-		FOR UPDATE`, id).
-		Scan(&reg.ID, &reg.EventID, &reg.Name, &reg.Email, &reg.Status, &reg.CreatedAt, &reg.CancelledAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrRegistrationNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &reg, nil
+	return scanRegistration(tx.QueryRow(ctx, `SELECT `+registrationColumns+` FROM registrations WHERE id = $1 FOR UPDATE`, id))
 }
 
-func waitlistPositionTx(ctx context.Context, q pgxRunner, eventID int64, createdAt time.Time, id int64) (int, error) {
+// waitlistPositionTx counts the people ahead of a waitlisted registration. When
+// every seat has its own line, only that line counts.
+func waitlistPositionTx(ctx context.Context, q pgxRunner, reg *Registration) (int, error) {
 	var pos int
 	err := q.QueryRow(ctx, `
 		SELECT count(*) + 1
-		FROM registrations
-		WHERE event_id = $1
-		  AND status = $2
-		  AND (created_at, id) < ($3, $4)`,
-		eventID, Waitlisted, createdAt, id).Scan(&pos)
+		FROM registrations r JOIN events e ON e.id = r.event_id
+		WHERE r.event_id = $1 AND r.status = 'waitlisted'
+		  AND (r.created_at, r.id) < ($2, $3)
+		  AND (e.rules->>'conflict' <> 'seat_line' OR r.wanted_seat IS NOT DISTINCT FROM $4)`,
+		reg.EventID, reg.CreatedAt, reg.ID, reg.WantedSeat).Scan(&pos)
 	return pos, err
 }
 
