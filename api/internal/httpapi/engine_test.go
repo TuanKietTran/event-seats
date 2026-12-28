@@ -85,6 +85,18 @@ func TestBookingEngineOverHTTP(t *testing.T) {
 		t.Errorf("seat map = %v %v, want B3 taken with 1 waiting", detail["taken_seats"], detail["seat_waits"])
 	}
 
+	for _, admin := range []bool{true, false} {
+		r := httptest.NewRequest(http.MethodGet, event, nil)
+		if admin {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if got := strings.Contains(w.Header().Get("Cache-Control"), "no-store"); got != admin {
+			t.Errorf("admin=%v: no-store=%v; only the view with emails must not be cached", admin, got)
+		}
+	}
+
 	call(false, http.MethodGet, event+"/voucher-sheet", "", 401)
 	if used := call(true, http.MethodGet, event+"/voucher-sheet", "", 200)["vouchers"].([]any)[0].(map[string]any)["used_here"]; used != 1.0 {
 		t.Errorf("sheet says %v uses, want 1", used)

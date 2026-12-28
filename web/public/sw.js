@@ -50,7 +50,10 @@ async function networkFirstApi(request) {
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
     const response = await fetch(request, { signal: controller.signal });
-    if (response.ok) {
+    // The admin view of an event has names and emails; the server marks it
+    // no-store and it must not outlive the session.
+    const noStore = (response.headers.get('cache-control') || '').includes('no-store');
+    if (response.ok && !noStore) {
       const headers = new Headers(response.headers);
       headers.set('x-event-seats-cached-at', String(Date.now()));
       const body = await response.clone().arrayBuffer();

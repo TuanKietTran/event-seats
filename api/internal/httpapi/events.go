@@ -156,6 +156,8 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	var visible any = registration.Public(regs)
 	if h.admin.isAdmin(r) {
 		visible = regs
+		// Names and emails: no cache may keep them, the service worker included.
+		w.Header().Set("Cache-Control", "private, no-store")
 	}
 	// Seats only: which labels are taken, held or waited for, never by whom.
 	seats := registration.SeatMap{}
