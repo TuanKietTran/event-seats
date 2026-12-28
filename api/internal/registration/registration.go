@@ -68,6 +68,7 @@ type Registration struct {
 	Name             string     `json:"name"`
 	Email            string     `json:"email"`
 	Status           Status     `json:"status"`
+	Seat             *string    `json:"seat,omitempty"`
 	WaitlistPosition *int       `json:"waitlist_position,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	CancelledAt      *time.Time `json:"cancelled_at"`
@@ -116,6 +117,10 @@ type Event struct {
 	SeatsPerRow *int       `json:"seats_per_row"`
 	RowLabels   *RowLabels `json:"row_labels"`
 	AisleAfter  *int       `json:"aisle_after"`
+
+	// FlowSteps is the configurable booking flow shown between seat
+	// picking and checkout. Empty for the plain cinema flow.
+	FlowSteps []FlowStep `json:"flow_steps"`
 }
 
 // EventSummary adds live seat counts and past status to an Event.

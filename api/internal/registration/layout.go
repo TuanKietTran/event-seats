@@ -12,6 +12,9 @@ type CreateOptions struct {
 	SeatsPerRow *int
 	RowLabels   *RowLabels
 	AisleAfter  *int
+
+	// FlowSteps are the optional booking-flow panels; nil means none.
+	FlowSteps []FlowStep
 }
 
 // EventPatch is the partial update of an event. A nil field means "not sent".
@@ -24,12 +27,16 @@ type EventPatch struct {
 	SeatsPerRow *int
 	RowLabels   *RowLabels
 	AisleAfter  *int
+
+	// FlowSteps replaces the whole flow when sent (nil = not sent).
+	FlowSteps *[]FlowStep
 }
 
 // Empty reports whether the patch carries no field at all.
 func (p EventPatch) Empty() bool {
 	return p.Title == nil && p.StartsAt == nil && p.Capacity == nil &&
-		p.SeatsPerRow == nil && p.RowLabels == nil && p.AisleAfter == nil
+		p.SeatsPerRow == nil && p.RowLabels == nil && p.AisleAfter == nil &&
+		p.FlowSteps == nil
 }
 
 // layout is the resolved seat layout of one event. Its fields are nil for a

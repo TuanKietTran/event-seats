@@ -84,6 +84,7 @@ func runSeed(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error
 
 func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) error {
 	store := registration.NewStore(pool)
+	store.SetHoldTTL(cfg.HoldTTL)
 
 	sender, err := mail.NewSender(cfg.SMTPURL, cfg.MailFrom)
 	if err != nil {

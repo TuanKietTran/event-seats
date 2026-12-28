@@ -27,10 +27,24 @@ func validateSignupInput(name, email string) (string, string, error) {
 	return name, email, nil
 }
 
-// Signup runs the signup saga in one transaction. ValidateEvent rejects an
-// unknown or past event; ReserveSeat is the pivot and is never rolled back;
-// the notification job is an outbox entry of the very same transaction.
+// Signup runs the signup saga in one transaction, without a seat hold.
 func (s *Store) Signup(ctx context.Context, eventID int64, name, email string) (*Registration, error) {
+	return s.signup(ctx, eventID, name, email, "")
+}
+
+// SignupWithHold runs the same saga while claiming a seat previously held via
+// CreateSeatHold: the token is validated and the hold released in the very
+// same transaction that confirms the registration on that seat. An empty
+// token behaves exactly like Signup.
+//
+// ValidateEvent rejects an unknown or past event; the seat step is the pivot
+// and is never rolled back; the notification job is an outbox entry of the
+// very same transaction.
+func (s *Store) SignupWithHold(ctx context.Context, eventID int64, name, email, holdToken string) (*Registration, error) {
+	return s.signup(ctx, eventID, name, email, holdToken)
+}
+
+func (s *Store) signup(ctx context.Context, eventID int64, name, email, holdToken string) (*Registration, error) {
 	name, email, err := validateSignupInput(name, email)
 	if err != nil {
 		return nil, err
@@ -91,16 +105,31 @@ func (s *Store) Signup(ctx context.Context, eventID int64, name, email string) (
 		return reg, ErrDuplicateEmail
 	}
 
-	// ReserveSeat: the pivot. Confirmed while seats remain, waitlisted
-	// with a position otherwise. Never rolled back from here on.
-	status, err := reserveSeatTx(ctx, tx, reg.ID, ev)
-	if err != nil {
-		if isUniqueViolation(err) {
-			return nil, ErrDuplicateEmail
+	// The pivot: either claim the pre-held seat or run the normal capacity
+	// check. Never rolled back from here on.
+	if holdToken != "" {
+		seat, err := s.claimSeatHoldTx(ctx, tx, eventID, holdToken)
+		if err != nil {
+			return nil, err
 		}
-		return nil, err
+		if err := confirmWithSeatTx(ctx, tx, reg.ID, seat); err != nil {
+			return nil, err
+		}
+		if err := ReleaseHoldTx(ctx, tx, holdToken); err != nil {
+			return nil, err
+		}
+		reg.Status = Confirmed
+		reg.Seat = &seat
+	} else {
+		status, err := reserveSeatTx(ctx, tx, reg.ID, ev)
+		if err != nil {
+			if isUniqueViolation(err) {
+				return nil, ErrDuplicateEmail
+			}
+			return nil, err
+		}
+		reg.Status = status
 	}
-	reg.Status = status
 
 	if reg.Status == Waitlisted {
 		pos, err := waitlistPositionTx(ctx, tx, reg.EventID, reg.CreatedAt, reg.ID)
@@ -171,6 +200,26 @@ func reserveSeatTx(ctx context.Context, tx pgx.Tx, id int64, ev Event) (Status, 
 		return "", err
 	}
 	return Waitlisted, nil
+}
+
+// confirmWithSeatTx pins a registration to a seat and confirms it.
+func confirmWithSeatTx(ctx context.Context, tx pgx.Tx, id int64, seat string) error {
+	if !CanTransition(Requested, Confirmed) {
+		return fmt.Errorf("registration %d: cannot go %s -> %s", id, Requested, Confirmed)
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE registrations SET status = $2, seat = $3
+		WHERE id = $1 AND status = $4`, id, Confirmed, seat, Requested)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrSeatTaken
+		}
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("registration %d: seat step %s not applied", id, Confirmed)
+	}
+	return nil
 }
 
 // setStatusTx applies a requested -> X transition to a transient registration.
