@@ -8,13 +8,19 @@ import { loadSite } from "./shared/loadSite";
 import { siteMissing, toAppPath } from "./shared/site";
 import "./style.css";
 import "./look/looks.css";
+import "./look/themes.css";
+import "./look/pages.css";
 
 const path = toAppPath(window.location.pathname);
 const useAdmin = path === "/admin" || path.startsWith("/admin/");
 const useCancelPage = path === "/cancel";
-const useBotsPage = window.location.pathname.replace(/\/$/, "") === "/bots";
+const page = window.location.pathname.replace(/\/$/, "");
+const useBotsPage = page === "/bots";
+const useLooksPage = page === "/looks";
 
-const root = useBotsPage
+const root = useLooksPage
+  ? defineAsyncComponent(() => import("./look/LooksPage.vue"))
+  : useBotsPage
   ? defineAsyncComponent(() => import("./bots/BotsPage.vue"))
   : useCancelPage
   ? CancelLinkPage
@@ -24,7 +30,7 @@ const root = useBotsPage
 
 void loadSite().then(() => {
   // The admin pages keep one look, so tools stay where they are.
-  if (!useAdmin && !useBotsPage) applyLook();
+  if (!useAdmin && !useBotsPage && !useLooksPage) applyLook();
   createApp(siteMissing.value ? SiteMissing : root).mount("#app");
 });
 

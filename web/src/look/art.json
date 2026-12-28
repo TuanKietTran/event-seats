@@ -1,0 +1,540 @@
+{
+  "sea": [
+    {
+      "id": "1924-195",
+      "title": "Early Morning After a Storm at Sea",
+      "artist": "Winslow Homer",
+      "year": "1900–1903",
+      "source": "https://www.clevelandart.org/art/1924.195",
+      "width": 1600,
+      "height": 965,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "2004-35",
+      "title": "Harbor of Boston, with the City in the Distance",
+      "artist": "Fitz Henry Lane",
+      "year": "c. 1846–47",
+      "source": "https://www.clevelandart.org/art/2004.35",
+      "width": 1600,
+      "height": 988,
+      "focus": "70% 60%"
+    },
+    {
+      "id": "1957-423",
+      "title": "Gray Day on the Bay",
+      "artist": "William Merritt Chase",
+      "year": "c. 1886",
+      "source": "https://www.clevelandart.org/art/1957.423",
+      "width": 1600,
+      "height": 1089,
+      "focus": "70% 40%"
+    },
+    {
+      "id": "1930-183",
+      "title": "The Whirlpools of Awa",
+      "artist": "Utagawa Hiroshige",
+      "year": "1857",
+      "source": "https://www.clevelandart.org/art/1930.183",
+      "width": 1600,
+      "height": 760,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1948-461",
+      "title": "A Storm Behind the Isle of Wight",
+      "artist": "Julius Caesar Ibbetson",
+      "year": "c.179(?)",
+      "source": "https://www.clevelandart.org/art/1948.461",
+      "width": 1600,
+      "height": 1230,
+      "focus": "60% 60%"
+    }
+  ],
+  "night": [
+    {
+      "id": "1965-233",
+      "title": "Twilight in the Wilderness",
+      "artist": "Frederic Edwin Church",
+      "year": "1860",
+      "source": "https://www.clevelandart.org/art/1965.233",
+      "width": 1600,
+      "height": 999,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1942-647",
+      "title": "The Burning of the Houses of Lords and Commons, 16 October 1834",
+      "artist": "Joseph Mallord William Turner",
+      "year": "1835",
+      "source": "https://www.clevelandart.org/art/1942.647",
+      "width": 1600,
+      "height": 1188,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1976-30",
+      "title": "Niagara Falls by Moonlight",
+      "artist": "Frederic Edwin Church",
+      "year": "probably 1856",
+      "source": "https://www.clevelandart.org/art/1976.30",
+      "width": 1600,
+      "height": 1022,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1924-967",
+      "title": "Eight Views of Kanazawa at Night",
+      "artist": "Utagawa Hiroshige",
+      "year": "1857",
+      "source": "https://www.clevelandart.org/art/1924.967",
+      "width": 1600,
+      "height": 734,
+      "focus": "50% 40%"
+    },
+    {
+      "id": "1985-312",
+      "title": "Night Rain at Karasaki, from Eight Views of Ōmi",
+      "artist": "Utagawa Hiroshige",
+      "year": "c. 1835",
+      "source": "https://www.clevelandart.org/art/1985.312",
+      "width": 1600,
+      "height": 1029,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1940-986",
+      "title": "Fireworks at Ryōgoku, from the series One Hundred Views of Famous Places in Edo",
+      "artist": "Utagawa Hiroshige",
+      "year": "1858",
+      "source": "https://www.clevelandart.org/art/1940.986",
+      "width": 1000,
+      "height": 1547,
+      "focus": "50% 25%"
+    }
+  ],
+  "garden": [
+    {
+      "id": "1960-81",
+      "title": "Water Lilies (Agapanthus)",
+      "artist": "Claude Monet",
+      "year": "c. 1915–26",
+      "source": "https://www.clevelandart.org/art/1960.81",
+      "width": 1600,
+      "height": 745,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1953-155",
+      "title": "Spring Flowers",
+      "artist": "Claude Monet",
+      "year": "1864",
+      "source": "https://www.clevelandart.org/art/1953.155",
+      "width": 1000,
+      "height": 1312,
+      "focus": "50% 80%"
+    },
+    {
+      "id": "1941-14",
+      "title": "Roses in a Vase",
+      "artist": "Pierre-Auguste Renoir",
+      "year": "c. 1890",
+      "source": "https://www.clevelandart.org/art/1941.14",
+      "width": 1600,
+      "height": 1163,
+      "focus": "50% 35%"
+    },
+    {
+      "id": "1954-603-1",
+      "title": "Irises",
+      "artist": "Watanabe Shikō",
+      "year": "1700s",
+      "source": "https://www.clevelandart.org/art/1954.603.1",
+      "width": 1600,
+      "height": 655,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1935-233",
+      "title": "Vase of Flowers",
+      "artist": "Odilon Redon",
+      "year": "c. 1905",
+      "source": "https://www.clevelandart.org/art/1935.233",
+      "width": 1000,
+      "height": 1360,
+      "focus": "50% 65%"
+    },
+    {
+      "id": "1958-206-1",
+      "title": "Chrysanthemums by a Stream",
+      "artist": "Ogata Kōrin",
+      "year": "c. 1715–30 or later",
+      "source": "https://www.clevelandart.org/art/1958.206.1",
+      "width": 1600,
+      "height": 684,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1949-186",
+      "title": "Fight Between a Tiger and a Buffalo",
+      "artist": "Henri Rousseau",
+      "year": "1908",
+      "source": "https://www.clevelandart.org/art/1949.186",
+      "width": 1600,
+      "height": 1434,
+      "focus": "40% 70%"
+    }
+  ],
+  "stage": [
+    {
+      "id": "1946-83",
+      "title": "Frieze of Dancers",
+      "artist": "Edgar Degas",
+      "year": "c. 1895",
+      "source": "https://www.clevelandart.org/art/1946.83",
+      "width": 1600,
+      "height": 548,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1958-56",
+      "title": "The Circus",
+      "artist": "Suzanne Valadon",
+      "year": "1889",
+      "source": "https://www.clevelandart.org/art/1958.56",
+      "width": 1600,
+      "height": 1297,
+      "focus": "50% 45%"
+    },
+    {
+      "id": "1916-1154",
+      "title": "Perspective View of the Interior of the Nakamura Theater with Ichikawa Ebizo II as Yanone Goro",
+      "artist": "Okumura Masanobu",
+      "year": "1740",
+      "source": "https://www.clevelandart.org/art/1916.1154",
+      "width": 1600,
+      "height": 982,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1950-90",
+      "title": "Café Wepler",
+      "artist": "Édouard Vuillard",
+      "year": "c. 1908–10, reworked in 1912",
+      "source": "https://www.clevelandart.org/art/1950.90",
+      "width": 1600,
+      "height": 966,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1958-344",
+      "title": "At the Concert Parisien",
+      "artist": "Georges Seurat",
+      "year": "1887–88",
+      "source": "https://www.clevelandart.org/art/1958.344",
+      "width": 1000,
+      "height": 1333,
+      "focus": "50% 40%"
+    }
+  ],
+  "city": [
+    {
+      "id": "1948-156-7",
+      "title": "The Square at Evening",
+      "artist": "Pierre Bonnard",
+      "year": "1899",
+      "source": "https://www.clevelandart.org/art/1948.156.7",
+      "width": 1600,
+      "height": 1077,
+      "focus": "60% 60%"
+    },
+    {
+      "id": "1948-156-6",
+      "title": "Boulevard",
+      "artist": "Pierre Bonnard",
+      "year": "1899",
+      "source": "https://www.clevelandart.org/art/1948.156.6",
+      "width": 1600,
+      "height": 643,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1948-156-11",
+      "title": "Street at Evening in the Rain",
+      "artist": "Pierre Bonnard",
+      "year": "1899",
+      "source": "https://www.clevelandart.org/art/1948.156.11",
+      "width": 1600,
+      "height": 1121,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "2020-113",
+      "title": "Fishmarket",
+      "artist": "Camille Pissarro",
+      "year": "1902",
+      "source": "https://www.clevelandart.org/art/2020.113",
+      "width": 1600,
+      "height": 1283,
+      "focus": "50% 60%"
+    },
+    {
+      "id": "1921-318",
+      "title": "Sudden Shower over Shin-Ōhashi Bridge and Atake, from One Hundred Famous Views of Edo",
+      "artist": "Utagawa Hiroshige",
+      "year": "1857",
+      "source": "https://www.clevelandart.org/art/1921.318",
+      "width": 1000,
+      "height": 1521,
+      "focus": "50% 70%"
+    },
+    {
+      "id": "1985-317",
+      "title": "Evening Snow at Kambara (number sixteen of the series Fifty-three Stations of the Tokaido)",
+      "artist": "Utagawa Hiroshige",
+      "year": "1833",
+      "source": "https://www.clevelandart.org/art/1985.317",
+      "width": 1600,
+      "height": 1021,
+      "focus": "50% 60%"
+    }
+  ],
+  "land": [
+    {
+      "id": "1917-1335",
+      "title": "View of Schroon Mountain, Essex County, New York, After a Storm",
+      "artist": "Thomas Cole",
+      "year": "1838",
+      "source": "https://www.clevelandart.org/art/1917.1335",
+      "width": 1600,
+      "height": 982,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1958-21",
+      "title": "Mount Sainte-Victoire",
+      "artist": "Paul Cezanne",
+      "year": "c. 1904",
+      "source": "https://www.clevelandart.org/art/1958.21",
+      "width": 1600,
+      "height": 1270,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1947-209",
+      "title": "The Large Plane Trees (Road Menders at Saint-Rémy)",
+      "artist": "Vincent van Gogh",
+      "year": "1889",
+      "source": "https://www.clevelandart.org/art/1947.209",
+      "width": 1600,
+      "height": 1277,
+      "focus": "50% 45%"
+    },
+    {
+      "id": "1930-189",
+      "title": "South Wind, Clear Sky, from Thirty-Six Views of Mount Fuji",
+      "artist": "Katsushika Hokusai",
+      "year": "early 1830s",
+      "source": "https://www.clevelandart.org/art/1930.189",
+      "width": 1600,
+      "height": 1073,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1958-32",
+      "title": "Two Poplars in the Alpilles near Saint-Rémy",
+      "artist": "Vincent van Gogh",
+      "year": "1889",
+      "source": "https://www.clevelandart.org/art/1958.32",
+      "width": 1000,
+      "height": 1337,
+      "focus": "50% 45%"
+    },
+    {
+      "id": "1927-396",
+      "title": "Approaching Storm from the Alban Hills",
+      "artist": "George Inness",
+      "year": "1871",
+      "source": "https://www.clevelandart.org/art/1927.396",
+      "width": 1600,
+      "height": 1058,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1956-578",
+      "title": "Sunny Autumn Day",
+      "artist": "George Inness",
+      "year": "1892",
+      "source": "https://www.clevelandart.org/art/1956.578",
+      "width": 1600,
+      "height": 1213,
+      "focus": "50% 40%"
+    }
+  ],
+  "table": [
+    {
+      "id": "1980-37",
+      "title": "Kitchen Utensils with Leeks, Fish, and Eggs",
+      "artist": "Jean-Siméon Chardin",
+      "year": "c. 1734",
+      "source": "https://www.clevelandart.org/art/1980.37",
+      "width": 1600,
+      "height": 1261,
+      "focus": "50% 65%"
+    },
+    {
+      "id": "1960-80",
+      "title": "Silver Wine Jug, Ham, and Fruit",
+      "artist": "Abraham van Beyeren",
+      "year": "c. 1660–66",
+      "source": "https://www.clevelandart.org/art/1960.80",
+      "width": 1000,
+      "height": 1202,
+      "focus": "50% 60%"
+    },
+    {
+      "id": "1971-47",
+      "title": "Basket of Plums",
+      "artist": "Anne Vallayer-Coster",
+      "year": "1769",
+      "source": "https://www.clevelandart.org/art/1971.47",
+      "width": 1600,
+      "height": 1329,
+      "focus": "60% 60%"
+    },
+    {
+      "id": "1915-723",
+      "title": "Still Life with Fruit",
+      "artist": "Emilie Preyer",
+      "year": "1873",
+      "source": "https://www.clevelandart.org/art/1915.723",
+      "width": 1600,
+      "height": 1187,
+      "focus": "50% 65%"
+    },
+    {
+      "id": "1980-284",
+      "title": "Still Life with Asparagus",
+      "artist": "Philippe Rousseau",
+      "year": "c. 1880",
+      "source": "https://www.clevelandart.org/art/1980.284",
+      "width": 1600,
+      "height": 878,
+      "focus": "55% 55%"
+    }
+  ],
+  "play": [
+    {
+      "id": "1922-1133",
+      "title": "Stag at Sharkey's",
+      "artist": "George Bellows",
+      "year": "1909",
+      "source": "https://www.clevelandart.org/art/1922.1133",
+      "width": 1600,
+      "height": 1197,
+      "focus": "45% 30%"
+    },
+    {
+      "id": "1927-1984",
+      "title": "The Biglin Brothers Turning the Stake",
+      "artist": "Thomas Eakins",
+      "year": "1873",
+      "source": "https://www.clevelandart.org/art/1927.1984",
+      "width": 1600,
+      "height": 1058,
+      "focus": "50% 65%"
+    },
+    {
+      "id": "1976-95-1",
+      "title": "Horse Race at the Kamo Shrine",
+      "artist": "Unknown artist",
+      "year": "early to mid-1600s",
+      "source": "https://www.clevelandart.org/art/1976.95.1",
+      "width": 1600,
+      "height": 677,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1952-544-4",
+      "title": "Winter: Skating Scene",
+      "artist": "Gobelins Manufactory",
+      "year": "designed c. 1535, woven mid- to late 1600s",
+      "source": "https://www.clevelandart.org/art/1952.544.4",
+      "width": 1600,
+      "height": 990,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1978-1054",
+      "title": "Ice Skating Rink",
+      "artist": "Jules Chéret",
+      "year": "1893",
+      "source": "https://www.clevelandart.org/art/1978.1054",
+      "width": 1000,
+      "height": 1425,
+      "focus": "50% 30%"
+    }
+  ],
+  "pattern": [
+    {
+      "id": "1937-696",
+      "title": "Strawberry Thief",
+      "artist": "William Morris",
+      "year": "c 1936",
+      "source": "https://www.clevelandart.org/art/1937.696",
+      "width": 1000,
+      "height": 1081,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1937-579",
+      "title": "Tulip",
+      "artist": "William Morris",
+      "year": "1875",
+      "source": "https://www.clevelandart.org/art/1937.579",
+      "width": 1100,
+      "height": 876,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1937-697",
+      "title": "Honeysuckle",
+      "artist": "William Morris",
+      "year": "Early 20th century",
+      "source": "https://www.clevelandart.org/art/1937.697",
+      "width": 1100,
+      "height": 1059,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1937-698",
+      "title": "Kennet",
+      "artist": "William Morris",
+      "year": "c 1920",
+      "source": "https://www.clevelandart.org/art/1937.698",
+      "width": 1000,
+      "height": 1033,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1953-330",
+      "title": "Peacock and Dragon",
+      "artist": "William Morris",
+      "year": "1878",
+      "source": "https://www.clevelandart.org/art/1953.330",
+      "width": 1000,
+      "height": 1292,
+      "focus": "50% 50%"
+    },
+    {
+      "id": "1937-695",
+      "title": "Snakeshead",
+      "artist": "William Morris",
+      "year": "Early 20th century",
+      "source": "https://www.clevelandart.org/art/1937.695",
+      "width": 1100,
+      "height": 1030,
+      "focus": "50% 50%"
+    }
+  ]
+}

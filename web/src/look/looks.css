@@ -592,14 +592,14 @@
   color: var(--text-secondary);
 }
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-grid.is-fixed {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-grid.is-fixed {
   gap: 4px;
   max-width: none;
   grid-template-columns: repeat(var(--seats-per-row), minmax(40px, 1fr));
 }
 
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-tile {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile {
   width: 100%;
   min-height: 40px;
   padding: 0;
@@ -621,37 +621,37 @@
   border-radius: 50%;
 }
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-tile-cushion {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile-cushion {
   display: none;
 }
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-tile-label {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile-label {
   font-size: 12px;
   line-height: 16px;
 }
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-tile-free:not(.is-past, .seat-tile-held) {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile-free:not(.is-past, .seat-tile-held) {
   border-color: color-mix(in srgb, var(--lamp) 75%, transparent);
   background: color-mix(in srgb, var(--lamp) 22%, transparent);
 }
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-tile-free:not(.is-past, .seat-tile-held) .seat-tile-label {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile-free:not(.is-past, .seat-tile-held) .seat-tile-label {
   color: var(--text);
 }
 
-:is([data-seats="dots"], [data-seats="blocks"]) .seat-tile-held {
+:is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile-held {
   border: 1px dashed var(--text-muted);
   background: transparent;
 }
 
 /* A mouse needs less room than a finger: 20 seats fit in a row. */
 @media (min-width: 960px) {
-  :is([data-seats="dots"], [data-seats="blocks"]) .seat-grid.is-fixed {
+  :is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-grid.is-fixed {
     gap: 6px;
     grid-template-columns: repeat(var(--seats-per-row), minmax(36px, 1fr));
   }
 
-  :is([data-seats="dots"], [data-seats="blocks"]) .seat-tile {
+  :is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) .seat-tile {
     min-height: 36px;
   }
 }
@@ -702,11 +702,11 @@
     background: var(--surface);
   }
 
-  :is([data-seats="dots"], [data-seats="blocks"]) button.seat-tile-free:hover:not(:disabled) {
+  :is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) button.seat-tile-free:hover:not(:disabled) {
     background: var(--lamp);
   }
 
-  :is([data-seats="dots"], [data-seats="blocks"]) button.seat-tile-free:hover:not(:disabled) .seat-tile-label {
+  :is([data-seats="dots"], [data-seats="blocks"], [data-seats="arc"], [data-seats="numbers"]) button.seat-tile-free:hover:not(:disabled) .seat-tile-label {
     color: var(--lamp-ink);
   }
 }

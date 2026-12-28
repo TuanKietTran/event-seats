@@ -31,6 +31,7 @@ const groups: { title: string; parts: [PartName, string][] }[] = [
     title: "Event and booking",
     parts: [
       ["header", "Header"],
+      ["art", "Pictures"],
       ["seats", "Seats"],
       ["booking", "Booking opens in"],
       ["flow", "Booking steps"],

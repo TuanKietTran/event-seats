@@ -184,7 +184,7 @@ type Tenant struct {
 // Tenants returns the demo tenants. They have no password, so only the site
 // owner can manage them until one is set.
 func Tenants() []Tenant {
-	return []Tenant{
+	return append([]Tenant{
 		{"harbour-hall", "Harbour Hall", "hall", append(
 			tours([]string{"Main Hall", "Dockside Stage", "Garden Terrace"},
 				tour{"Copper Choir", 690_000}, tour{"Slow Weather", 450_000},
@@ -197,7 +197,7 @@ func Tenants() []Tenant {
 				sale{"Print Fair Early Entry", 45, 28}, sale{"Supper Club: Smoke and Citrus", 18, 17}),
 			workshops("North Studio", "Wheel Throwing, First Steps", "Risograph in an Afternoon",
 				"Basket Weaving", "Zine Night", "Natural Inks")...)},
-	}
+	}, lookTenants()...)
 }
 
 // Vouchers returns the demo codes: one for the film at every branch, and one

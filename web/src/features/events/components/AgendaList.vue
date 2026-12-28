@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { dateParts } from "../dates";
+import { leftLabel } from "../facts";
 import type { EventSummary } from "../types";
 
 const props = defineProps<{
@@ -30,13 +31,6 @@ const sections = computed(() =>
     { past: true, months: group(props.events.filter((e) => e.is_past)) },
   ].filter((s) => s.months.length > 0),
 );
-
-function left(ev: EventSummary): string {
-  if (ev.is_past) return "";
-  const n = ev.capacity - ev.confirmed_count;
-  if (n > 0) return `${n} left`;
-  return ev.waitlisted_count > 0 ? `Full, ${ev.waitlisted_count} waiting` : "Full";
-}
 </script>
 
 <template>
@@ -70,7 +64,7 @@ function left(ev: EventSummary): string {
                   {{ at.time }}{{ ev.venue ? ` · ${ev.venue}` : "" }}
                 </span>
               </span>
-              <span class="agenda-meta agenda-left">{{ left(ev) }}</span>
+              <span class="agenda-meta agenda-left">{{ leftLabel(ev) }}</span>
             </button>
           </li>
         </ul>

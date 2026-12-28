@@ -18,6 +18,8 @@ import { holdSeat, releaseHold } from "./features/registrations/api";
 import BookingForm from "./features/registrations/components/BookingForm.vue";
 import type { SeatHold, SignupPayload } from "./features/registrations/types";
 import { useRegistrations } from "./features/registrations/useRegistrations";
+import { programme } from "./look/art";
+import ArtPanel from "./look/ArtPanel.vue";
 import { eventLookKey, look } from "./look/look";
 import { headerParts, listParts } from "./look/parts";
 import WaitlistCard from "./features/waitlist/components/WaitlistCard.vue";
@@ -121,6 +123,11 @@ const linePerSeat = computed(
 
 const listPart = computed(() => listParts[look.value.list]);
 const headerPart = computed(() => headerParts[look.value.header]);
+// These layouts show the event first and the list under it.
+const listBelow = computed(() =>
+  ["stage", "spread", "split"].includes(look.value.layout),
+);
+watch(events, (list) => (programme.value = list), { immediate: true });
 watch(
   () => selectedEvent.value?.look ?? "",
   (key) => {
@@ -131,7 +138,9 @@ watch(
 // Which way the seats face. The chairs show it by their shape.
 const seatFront = computed(() => {
   if (look.value.seats === "chairs") return "";
-  const fronts: Record<string, string> = { concert: "Stage", cinema: "Screen" };
+  const fronts: Record<string, string> = {
+    concert: "Stage", theatre: "Stage", cinema: "Screen", match: "Pitch",
+  };
   return fronts[selectedEvent.value?.template ?? ""] ?? "Front";
 });
 
@@ -366,6 +375,8 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell" :data-layout="look.layout">
+    <ArtPanel v-if="look.layout === 'split' && selectedEvent" :event="selectedEvent" />
+
     <aside class="rail" aria-label="Events">
       <div class="rail-header">
         <span class="wordmark">{{ siteName }}</span>
@@ -404,7 +415,7 @@ onUnmounted(() => {
 
       <component
         :is="listPart"
-        v-else-if="look.layout !== 'stage'"
+        v-else-if="!listBelow"
         :events="events"
         :selected-event-id="selectedEventId"
         :loading="loadingEvents"
@@ -426,7 +437,7 @@ onUnmounted(() => {
         </p>
 
         <template v-if="selectedEvent">
-          <component :is="headerPart" :event="selectedEvent" />
+          <component :is="headerPart" class="event-head" :event="selectedEvent" />
 
           <GeneralAdmission
             v-if="isGeneralEvent"
@@ -494,7 +505,7 @@ onUnmounted(() => {
       </div>
     </main>
 
-    <section v-if="look.layout === 'stage'" class="programme" aria-label="Programme">
+    <section v-if="listBelow" class="programme" aria-label="Programme">
       <component
         :is="listPart"
         :events="events"

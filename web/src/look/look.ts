@@ -3,14 +3,43 @@ import { computed, ref, watchEffect } from "vue";
 // A look is a page template made of smaller ones: each part names a variant
 // this app ships. The API checks the same lists (registration/looks.go).
 export const PARTS = {
-  theme: { graphite: "Graphite", velvet: "Velvet", exit: "Exit sign", clay: "Clay" },
-  type: { sans: "Sans", serif: "Serif", condensed: "Condensed", workshop: "Workshop" },
-  corners: { soft: "Soft", square: "Square", round: "Round" },
-  layout: { rail: "List at the side", stage: "Event first, list below", marquee: "List on top" },
-  list: { rows: "Rows with counts", agenda: "Agenda by date", showtimes: "Showtimes by film" },
-  header: { plain: "Plain", poster: "Poster", ticket: "Ticket" },
-  seats: { chairs: "Chairs", dots: "Dots", blocks: "Blocks" },
-  booking: { dialog: "Dialog", drawer: "Drawer at the side" },
+  theme: {
+    graphite: "Graphite", velvet: "Velvet", exit: "Exit sign", clay: "Clay",
+    tide: "Tide", moss: "Moss", signal: "Signal red", carbon: "Carbon",
+    pitch: "Floodlit pitch", indigo: "Indigo",
+    paper: "Paper, light", gallery: "Gallery wall, light",
+    linen: "Linen, light", salt: "Salt, light",
+  },
+  type: {
+    sans: "Sans", serif: "Serif", condensed: "Condensed", workshop: "Workshop",
+    book: "Fine book", poster: "Poster", sign: "Sign painter", slab: "Slab",
+    wide: "Wide", mono: "Typewriter",
+  },
+  corners: { soft: "Soft", square: "Square", round: "Round", leaf: "Leaf" },
+  layout: {
+    rail: "List at the left", mirror: "List at the right",
+    stage: "Event first, list below", marquee: "List on top",
+    spread: "Two facing pages", split: "Picture at the side",
+  },
+  list: {
+    rows: "Rows with counts", agenda: "Agenda by date",
+    showtimes: "Showtimes by film", covers: "Covers", calendar: "Calendar",
+    board: "Departure board", index: "Index by series",
+  },
+  header: {
+    plain: "Plain", poster: "Poster", ticket: "Ticket", scene: "Over a picture",
+    plate: "Picture with a label", playbill: "Playbill", datebook: "Big date",
+  },
+  art: {
+    none: "No pictures", sea: "Sea", night: "Night", garden: "Garden",
+    stage: "Stage", city: "City", land: "Land", table: "Table", play: "Games",
+    pattern: "Patterns",
+  },
+  seats: {
+    chairs: "Chairs", dots: "Dots", blocks: "Blocks", arc: "Curved rows",
+    numbers: "Numbers only",
+  },
+  booking: { dialog: "Dialog", drawer: "Drawer at the side", full: "Whole page" },
   flow: { steps: "One step at a time", page: "All on one page" },
 } as const;
 
@@ -29,7 +58,7 @@ const HOUSE: Look = {
   key: "house", name: "House", builtin: true, accent: "",
   theme: "graphite", type: "sans", corners: "soft",
   layout: "rail", list: "rows",
-  header: "plain", seats: "chairs", booking: "dialog", flow: "steps",
+  header: "plain", art: "none", seats: "chairs", booking: "dialog", flow: "steps",
 };
 
 export const looks = ref<Look[]>([HOUSE]);
@@ -38,14 +67,17 @@ export const siteLookKey = ref("");
 /** Key of the shown event's own look, if any. */
 export const eventLookKey = ref("");
 
-/** An unsaved look from ?look=, which the editor's preview uses. */
+/**
+ * ?look= shows the site in another look without changing it: the key of a look
+ * it has, or a whole unsaved one, which is what the editor sends.
+ */
+const asked = new URLSearchParams(window.location.search).get("look");
 const preview = readPreview();
 
 function readPreview(): Look | null {
-  const raw = new URLSearchParams(window.location.search).get("look");
-  if (!raw) return null;
+  if (!asked?.startsWith("{")) return null;
   try {
-    const given = JSON.parse(raw) as Record<string, unknown>;
+    const given = JSON.parse(asked) as Record<string, unknown>;
     const look: Record<string, unknown> = { ...HOUSE };
     for (const part of Object.keys(PARTS) as PartName[]) {
       const value = given[part];
@@ -71,7 +103,8 @@ function find(key: string): Look | undefined {
  * booking; the page layout always stays the site's.
  */
 export const look = computed<Look>(() => {
-  if (preview) return preview;
+  const shown = preview ?? find(asked ?? "");
+  if (shown) return shown;
   const site = find(siteLookKey.value) ?? HOUSE;
   const event = find(eventLookKey.value);
   return event ? { ...event, layout: site.layout, list: site.list } : site;

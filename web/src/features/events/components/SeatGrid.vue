@@ -46,6 +46,7 @@ const tiles = computed(() => {
       waiting,
       free,
       enabled: props.pickable && (free || props.linePerSeat),
+      across: (((i % perRow) + 0.5) / perRow) * 2 - 1,
       aisle: aisle > 0 && (i % perRow) + 1 === aisle,
     };
   });
@@ -89,6 +90,7 @@ function describe(tile: (typeof tiles.value)[number]): string {
             'is-past': isPast,
             'is-aisle-after': tile.aisle,
           }"
+          :style="{ '--across': tile.across }"
           :disabled="pickable ? !tile.enabled : undefined"
           :aria-label="describe(tile)"
           @click="tile.enabled && emit('pick', tile.seat, tile.free)"

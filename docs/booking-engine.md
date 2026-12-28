@@ -120,11 +120,33 @@ all events of its tenant, and two tenants may use the same code. Background work
 
 ## Looks
 
-`internal/registration/looks.go` lists the parts of a look and their variants.
+A look is a page template made of ten smaller ones:
+
+| Part | Variants |
+| --- | --- |
+| `theme` | 10 dark, 4 light |
+| `type` | 10 typefaces for titles, all with Vietnamese letters |
+| `corners` | 4 |
+| `layout` | list at either side, event first, list on top, two facing pages, picture at the side |
+| `list` | rows, agenda, showtimes, covers, calendar, departure board, index by series |
+| `header` | plain, poster, ticket, over a picture, picture with a label, playbill, big date |
+| `art` | none, or one of 9 collections of pictures |
+| `seats` | chairs, dots, blocks, curved rows, numbers |
+| `booking`, `flow` | dialog, drawer or whole page; in steps or on one page |
+
+`internal/registration/looks.go` lists the parts and the 14 built-in looks.
 A saved look is only a choice among them plus an accent color, never CSS or
 markup, so a tenant cannot put code on a page. To add a variant: extend that
-list, `PARTS` in `web/src/look/look.ts`, and either a component in `parts.ts` or
-rules in `looks.css`.
+list, `PARTS` in `web/src/look/look.ts` (a test compares the two), and either a
+component in `parts.ts` or rules in `themes.css` and `pages.css`.
+
+`/looks` shows every built-in look on a demo site and lets anybody mix parts.
+`?look=museum` on any site previews a look without changing the site.
+
+Events of one series share a picture. The pictures are in `web/public/art`,
+with titles, artists and sources in `web/src/look/art.json`. All are public
+domain works from the Cleveland Museum of Art's open access collection (CC0).
+The typefaces are under the SIL Open Font License.
 
 `PUT /look` chooses the site's look, `PUT /looks/{key}` saves one, `GET /tenant`
 returns all of them with the site's choice, and `look` on an event or a template

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TuanKietTran/event-seats/api/internal/registration"
 )
 
 // TestTenantsAreKeptApart gives two tenants the same kind of data and then
@@ -169,18 +171,19 @@ func TestTenantsAreKeptApart(t *testing.T) {
 	}
 	send(t, h, nil, "PUT", a.api+"/looks/night", look(""), 401)
 	send(t, h, b.cookie, "PUT", a.api+"/looks/night", look(""), 401)
-	for _, bad := range []string{"accent=red", "accent=#101010", "accent=#fff;}", "theme=neon", "layout="} {
+	for _, bad := range []string{"accent=red", "accent=#101010", "accent=#fff;}", "theme=neon", "layout=", "art=unknown", "theme=paper"} {
 		send(t, h, a.cookie, "PUT", a.api+"/looks/night", look(bad), 400)
 	}
 	send(t, h, a.cookie, "PUT", a.api+"/looks/house", look(""), 400)
 	send(t, h, a.cookie, "PUT", a.api+"/looks/night", look(""), 200)
 	send(t, h, a.cookie, "PUT", a.api+"/look", `{"look":"night"}`, 204)
 	send(t, h, b.cookie, "PUT", b.api+"/look", `{"look":"night"}`, 400)
-	if site := send(t, h, nil, "GET", a.api+"/tenant", "", 200); site["look"] != "night" || len(site["looks"].([]any)) != 5 {
-		t.Errorf("site = %v, want the look night and 5 looks", site)
+	builtin := len(registration.BuiltinLooks())
+	if site := send(t, h, nil, "GET", a.api+"/tenant", "", 200); site["look"] != "night" || len(site["looks"].([]any)) != builtin+1 {
+		t.Errorf("site = %v, want the look night on top of the %d built-in ones", site, builtin)
 	}
-	if site := send(t, h, nil, "GET", b.api+"/tenant", "", 200); site["look"] != "" || len(site["looks"].([]any)) != 4 {
-		t.Errorf("b's site = %v, want no look chosen and the 4 built-in ones", site)
+	if site := send(t, h, nil, "GET", b.api+"/tenant", "", 200); site["look"] != "" || len(site["looks"].([]any)) != builtin {
+		t.Errorf("b's site = %v, want no look chosen and the %d built-in ones", site, builtin)
 	}
 	eventPath := fmt.Sprintf("%s/events/%d", a.api, a.event)
 	if ev := send(t, h, a.cookie, "PATCH", eventPath, `{"look":"cinema"}`, 200); ev["look"] != "cinema" {

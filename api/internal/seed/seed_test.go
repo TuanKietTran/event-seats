@@ -292,3 +292,41 @@ func TestDemoShape(t *testing.T) {
 		t.Fatal("demo data has no full event with a waitlist")
 	}
 }
+
+// TestDemoEventsFitTheirTemplates finds demo data that its own booking rules
+// would refuse, which would stop the seed halfway.
+func TestDemoEventsFitTheirTemplates(t *testing.T) {
+	rules := map[string]registration.Rules{"": {}}
+	for _, tmpl := range registration.BuiltinTemplates() {
+		rules[tmpl.Key] = tmpl.Rules
+	}
+	looks := map[string]bool{}
+	for _, l := range registration.BuiltinLooks() {
+		looks[l.Key] = true
+	}
+	sites := append([]seed.Tenant{{Slug: "main", Look: "house", Events: seed.Demo()}}, seed.Tenants()...)
+	for _, site := range sites {
+		if !looks[site.Look] {
+			t.Errorf("%s: no look %q", site.Slug, site.Look)
+		}
+		titles := map[string]bool{}
+		for _, e := range site.Events {
+			r, known := rules[e.Template]
+			switch {
+			case !known:
+				t.Errorf("%s: %q has no template %q", site.Slug, e.Title, e.Template)
+			case titles[e.Title]:
+				t.Errorf("%s: two events are called %q", site.Slug, e.Title)
+			case r.Conflict == registration.ConflictNoLine && len(e.People) > e.Capacity:
+				t.Errorf("%s: %q keeps no waitlist but has %d people for %d places", site.Slug, e.Title, len(e.People), e.Capacity)
+			case r.Voucher == registration.VoucherOff && e.Voucher != "":
+				t.Errorf("%s: %q takes no vouchers", site.Slug, e.Title)
+			case r.Voucher == registration.VoucherRequired && e.Voucher == "":
+				t.Errorf("%s: %q needs a voucher", site.Slug, e.Title)
+			case r.Window == registration.WindowRequired && e.ClosesHoursBefore == 0:
+				t.Errorf("%s: %q needs a booking window", site.Slug, e.Title)
+			}
+			titles[e.Title] = true
+		}
+	}
+}

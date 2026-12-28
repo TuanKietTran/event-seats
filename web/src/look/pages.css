@@ -1,0 +1,884 @@
+/* Pictures, and the page layouts, lists, headers and seats that came after the
+   first ones in looks.css. */
+
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--raised);
+}
+
+.art-credit {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.art-credit a {
+  color: inherit;
+  text-decoration-color: var(--hairline-strong);
+  text-underline-offset: 2px;
+}
+
+:is(.scene-title, .plate-title, .playbill-title, .datebook-title, .index-name, .cover-title, .calendar-name) {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+/* Layout: the list at the right */
+@media (min-width: 960px) {
+  .app-shell[data-layout="mirror"] {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  [data-layout="mirror"] .rail {
+    order: 2;
+    border-right: 0;
+    border-left: 1px solid var(--hairline);
+  }
+
+  [data-layout="mirror"] .content {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+}
+
+/* Layouts "spread" (the event on one page, its seats on the facing one) and
+   "split" (its picture down the side). Both list the programme below. */
+:is([data-layout="spread"], [data-layout="split"]) .rail {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 16px 0;
+}
+
+:is([data-layout="spread"], [data-layout="split"]) .rail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0;
+}
+
+:is([data-layout="spread"], [data-layout="split"]) .wordmark {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+:is([data-layout="spread"], [data-layout="split"]) .content {
+  padding-bottom: 24px;
+}
+
+.art-panel {
+  position: relative;
+  height: 40vh;
+  margin: 0;
+  overflow: hidden;
+  background: var(--raised);
+}
+
+.art-panel figcaption {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: 100%;
+  padding: 8px 16px;
+  background: var(--bg);
+}
+
+.art-panel-date {
+  height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  line-height: 32px;
+  color: var(--text-secondary);
+}
+
+.art-panel-date span {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: calc(clamp(160px, 24vw, 320px) * var(--display-scale));
+  line-height: 1;
+  color: var(--lamp);
+}
+
+@media (min-width: 960px) {
+  .app-shell:is([data-layout="spread"], [data-layout="split"]) {
+    align-items: start;
+  }
+
+  .app-shell[data-layout="spread"] {
+    display: block;
+    max-width: 1360px;
+    margin: 0 auto;
+  }
+
+  .app-shell[data-layout="split"] {
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  [data-layout="split"] .art-panel {
+    grid-row: 1 / span 3;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  [data-layout="split"] > :is(.rail, .content, .programme) {
+    grid-column: 2;
+  }
+
+  :is([data-layout="spread"], [data-layout="split"]) .rail {
+    position: static;
+    height: auto;
+    padding: 24px 40px 0;
+    border-right: 0;
+    overflow: visible;
+  }
+
+  :is([data-layout="spread"], [data-layout="split"]) .content {
+    max-width: none;
+    padding: 40px;
+  }
+
+  :is([data-layout="spread"], [data-layout="split"]) .programme {
+    padding: 24px 40px 64px;
+  }
+
+  [data-layout="spread"] .content-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 32px 64px;
+    align-items: start;
+  }
+
+  [data-layout="spread"] .content-stack > * {
+    grid-column: 1 / -1;
+  }
+
+  [data-layout="spread"] .content-stack > .event-head {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  [data-layout="spread"] .content-side {
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  [data-layout="spread"] .content-stack > :is(.content-map, .general-section) {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    min-width: 0;
+  }
+
+  [data-layout="spread"] .content-map {
+    display: block;
+    padding-left: 64px;
+    border-left: 1px solid var(--hairline);
+  }
+
+  [data-layout="spread"] .action-dock {
+    order: -1;
+  }
+
+  [data-layout="spread"] .cancel-hint {
+    text-align: left;
+    margin-left: -12px;
+  }
+}
+
+/* Booking comes before the seats here, or a long list would push it away. */
+:is([data-layout="split"], [data-layout="mirror"]) :is(.content-map, .general-section) {
+  order: 1;
+}
+
+:is([data-layout="split"], [data-layout="mirror"]) .waitlist-section {
+  order: 2;
+}
+
+:is([data-layout="split"], [data-layout="mirror"]) .cancel-hint {
+  order: 1;
+  margin: 0 0 0 -12px;
+  text-align: left;
+}
+
+:is([data-layout="split"], [data-layout="mirror"]) .content-map {
+  display: block;
+}
+
+.app-shell:not([data-layout="rail"]) .people-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  column-gap: 24px;
+}
+
+/* Header: over a picture. The words stand on the ground color, which the
+   picture fades into, so they read the same on every picture. */
+.scene {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.scene-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.scene.has-art .art {
+  height: clamp(240px, 52vh, 560px);
+}
+
+.scene.has-art .scene-text {
+  margin-top: -160px;
+  padding-top: 96px;
+  background: linear-gradient(
+    to top,
+    var(--bg) calc(100% - 160px),
+    color-mix(in srgb, var(--bg) 82%, transparent) calc(100% - 96px),
+    transparent
+  );
+}
+
+.scene-title {
+  max-width: 18ch;
+  font-size: calc(clamp(40px, 7vw, 88px) * var(--display-scale));
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+
+/* The picture runs to the edges of the window; the words keep the column.
+   100vw counts the scrollbar, so the page has to clip that much. */
+body {
+  overflow-x: clip;
+}
+
+:is([data-layout="stage"], [data-layout="marquee"]) .scene.has-art {
+  margin-inline: calc(50% - 50vw);
+}
+
+:is([data-layout="stage"], [data-layout="marquee"]) .scene.has-art .scene-text {
+  padding-inline: max(32px, calc(50vw - 608px));
+}
+
+@media (max-width: 959px) {
+  .scene.has-art {
+    margin-inline: -16px;
+  }
+
+  .scene.has-art .scene-text {
+    padding-inline: 16px;
+  }
+
+  :is([data-layout="stage"], [data-layout="marquee"]) .scene.has-art {
+    margin-inline: -16px;
+  }
+
+  :is([data-layout="stage"], [data-layout="marquee"]) .scene.has-art .scene-text {
+    padding-inline: 16px;
+  }
+}
+
+:is([data-layout="rail"], [data-layout="mirror"], [data-layout="spread"], [data-layout="split"]) .scene-title {
+  font-size: calc(clamp(36px, 4vw, 56px) * var(--display-scale));
+}
+
+:is([data-layout="rail"], [data-layout="mirror"], [data-layout="spread"], [data-layout="split"]) .playbill-title {
+  font-size: calc(clamp(40px, 4vw, 56px) * var(--display-scale));
+}
+
+/* Header: a picture with a label */
+.plate {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.plate-art {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plate-art .art {
+  height: auto;
+  max-height: 560px;
+}
+
+.plate-label {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.plate-title {
+  font-size: calc(clamp(32px, 4vw, 48px) * var(--display-scale));
+  line-height: 1.1;
+}
+
+@media (min-width: 960px) {
+  :is([data-layout="stage"], [data-layout="marquee"]) .plate:has(.plate-art) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 56px;
+    align-items: end;
+  }
+}
+
+/* Header: playbill */
+.playbill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 32px 24px;
+  border-top: 1px solid var(--hairline-strong);
+  border-bottom: 1px solid var(--hairline-strong);
+  outline: 1px solid var(--hairline-strong);
+  outline-offset: 4px;
+  text-align: center;
+  min-width: 0;
+}
+
+.playbill p {
+  margin: 0;
+}
+
+.playbill-venue,
+.playbill-when {
+  color: var(--text-secondary);
+}
+
+.playbill-title {
+  max-width: 14ch;
+  font-size: calc(clamp(40px, 6vw, 80px) * var(--display-scale));
+  line-height: 1;
+}
+
+.playbill-title::after {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 2px;
+  margin: 24px auto 0;
+  background: var(--lamp);
+}
+
+.playbill-foot,
+.datebook-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.playbill-foot {
+  justify-content: center;
+}
+
+/* Header: big date */
+.datebook {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: center;
+  min-width: 0;
+}
+
+.datebook-day {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: calc(clamp(112px, 16vw, 208px) * var(--display-scale));
+  line-height: 0.96;
+  letter-spacing: -0.02em;
+  color: var(--lamp);
+}
+
+[data-type="poster"] .datebook-day {
+  line-height: 1.16;
+}
+
+.datebook-when {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.datebook-main {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.datebook-title {
+  font-size: calc(clamp(32px, 4.5vw, 56px) * var(--display-scale));
+  line-height: 1.12;
+}
+
+.datebook-lines {
+  margin: 0;
+}
+
+@media (min-width: 960px) {
+  :is([data-layout="stage"], [data-layout="marquee"]) .datebook {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  :is([data-layout="stage"], [data-layout="marquee"]) .datebook-main {
+    grid-column: auto;
+    padding-left: 32px;
+    border-left: 1px solid var(--hairline-strong);
+  }
+}
+
+/* The lists look at the room they get: a side column, a sheet or the page. */
+.covers,
+.board,
+.index,
+.calendar {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.covers-grid,
+.board-rows,
+.index-dates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* List: covers */
+.covers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+  gap: 24px 16px;
+}
+
+@container (min-width: 720px) {
+  .covers-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 40px 24px;
+  }
+}
+
+.cover {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cover-face {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  margin-bottom: 12px;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cover-day {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: calc(80px * var(--display-scale));
+  line-height: 1;
+  color: var(--text-secondary);
+}
+
+.cover-title {
+  margin-bottom: 4px;
+  font-size: calc(18px * max(1, var(--display-scale)));
+  line-height: 24px;
+}
+
+.cover[aria-current="true"] .cover-face {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+.cover[aria-current="true"] .cover-title {
+  color: var(--lamp);
+}
+
+/* List: departure board */
+.board-row {
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: transparent;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 4px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-date,
+.board-time,
+.board-venue,
+.board-left {
+  color: var(--text-muted);
+}
+
+.board-title {
+  grid-column: 1 / -1;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.board-row .board-title {
+  order: -1;
+}
+
+.board-venue {
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-left {
+  grid-column: 1 / -1;
+}
+
+.board-left.is-open {
+  color: var(--lamp);
+}
+
+.board-row[aria-current="true"] .board-title {
+  color: var(--lamp);
+}
+
+@container (min-width: 720px) {
+  .board-row {
+    grid-template-columns: 72px 88px minmax(0, 3fr) minmax(0, 2fr) 168px;
+    align-items: baseline;
+  }
+
+  .board-row .board-title {
+    grid-column: auto;
+    order: 0;
+  }
+
+  .board-venue {
+    text-align: left;
+  }
+
+  .board-left {
+    grid-column: auto;
+    text-align: right;
+  }
+}
+
+/* List: index by series */
+.index-group {
+  padding: 24px 0;
+  border-top: 1px solid var(--hairline);
+  display: grid;
+  gap: 12px 40px;
+}
+
+.index-name {
+  font-size: calc(28px * var(--display-scale));
+  line-height: 1.15;
+}
+
+.index-name.is-current {
+  color: var(--lamp);
+}
+
+.index-date {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  align-items: baseline;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.index-date .agenda-meta:last-child {
+  margin-left: auto;
+}
+
+.index-date[aria-current="true"] {
+  box-shadow: inset 0 -2px var(--lamp);
+}
+
+@container (min-width: 720px) {
+  .index-group {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .index-name {
+    font-size: calc(44px * var(--display-scale));
+  }
+}
+
+/* List: calendar */
+.calendar-month {
+  min-width: 0;
+}
+
+.calendar-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.calendar-name {
+  margin-right: auto;
+  font-size: calc(20px * max(1, var(--display-scale)));
+  line-height: 28px;
+}
+
+.calendar-turn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendar-weekday {
+  padding-bottom: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.calendar-day {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-keycap);
+  background: var(--raised);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+button.calendar-day {
+  cursor: pointer;
+}
+
+.calendar-day.is-empty {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.calendar-marks {
+  display: flex;
+  gap: 2px;
+}
+
+.calendar-marks span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lamp);
+}
+
+.calendar-day[aria-pressed="true"] {
+  border-color: var(--lamp);
+}
+
+.calendar-events {
+  margin-top: 24px;
+  min-width: 0;
+}
+
+.calendar-row {
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.calendar-row[aria-current="true"] .agenda-title {
+  color: var(--lamp);
+}
+
+/* The parent is the container, so the two halves share its width here. */
+@container (min-width: 720px) {
+  .calendar-month {
+    float: left;
+    width: calc(50% - 28px);
+  }
+
+  .calendar-events {
+    margin: 8px 0 0 calc(50% + 28px);
+    min-height: 360px;
+  }
+
+  .calendar-day {
+    min-height: 56px;
+  }
+}
+
+/* Seats: curved rows are dots bent around the stage, numbers have no box. */
+.seat-tile {
+  --bend: calc(var(--across) * var(--across));
+}
+
+[data-seats="arc"] .seat-tile {
+  justify-self: center;
+  max-width: 48px;
+  min-height: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: 0 calc(var(--bend) * -32px);
+}
+
+[data-seats="arc"] .seat-grid {
+  padding-top: 32px;
+}
+
+[data-seats="numbers"] .seat-tile {
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-seats="numbers"] .seat-tile-taken .seat-tile-label {
+  text-decoration: line-through;
+}
+
+[data-seats="numbers"] .seat-tile-free:not(.is-past, .seat-tile-held) {
+  border-color: transparent;
+  border-bottom: 2px solid var(--lamp);
+  background: transparent;
+}
+
+[data-seats="numbers"] .seat-tile-free:not(.is-past, .seat-tile-held) .seat-tile-label {
+  font-weight: 600;
+}
+
+[data-seats="numbers"] .seat-key {
+  height: 2px;
+  border: 0;
+  border-radius: 0;
+  background: var(--hairline-strong);
+}
+
+[data-seats="numbers"] .seat-key-free {
+  background: var(--lamp);
+}
+
+[data-seats="numbers"] .seat-key-held {
+  height: 12px;
+  border: 1px dashed var(--text-muted);
+  background: transparent;
+}
+
+[data-seats="arc"] .seat-key {
+  border-radius: 50%;
+}
+
+/* Booking: the whole page */
+[data-booking="full"] .sheet-panel {
+  max-height: none;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+@media (min-width: 960px) {
+  [data-booking="full"] .sheet-root {
+    padding: 0;
+  }
+
+  [data-booking="full"] .sheet-panel {
+    width: 100%;
+    padding: 64px max(32px, calc(50vw - 280px));
+  }
+
+  [data-booking="full"] .sheet-title {
+    font-size: calc(40px * var(--display-scale));
+    line-height: 1.15;
+  }
+}
+
+@media (hover: hover) {
+  .cover:hover .cover-title,
+  .board-row:hover .board-title,
+  .calendar-row:hover .agenda-title {
+    color: var(--lamp);
+  }
+
+  .index-date:hover,
+  .calendar-turn:hover {
+    background: var(--surface);
+  }
+
+  button.calendar-day:hover {
+    border-color: var(--hairline-strong);
+  }
+}

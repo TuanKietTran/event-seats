@@ -106,11 +106,15 @@ owner sets one.
 
 A look is a page template made of smaller ones: colors, title typeface and
 corners (the base theme), page layout and event list, then event header, seat
-map, where booking opens and whether its steps come one at a time. `house`,
-`hall`, `cinema` and `studio` ship with the app. Under `/admin/look` an organizer
+map, pictures, where booking opens and whether its steps come one at a time.
+Fourteen looks ship with the app; `/looks` shows each on a demo site and has a
+bench to mix the parts. Under `/admin/look` an organizer
 picks one, changes any part next to a live preview and saves the mix as their own.
 An event, or an event template, can name its own look; the page layout always
 stays the site's.
+
+The pictures are public domain works from the Cleveland Museum of Art's open
+access collection (CC0); `web/src/look/art.json` credits each one.
 
 ## Anonymous cancel links
 
