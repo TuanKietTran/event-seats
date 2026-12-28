@@ -28,6 +28,10 @@ type Queue struct {
 	started atomic.Bool
 }
 
+// seatsQueue hands freed seats to the waitlist. It is apart from the mails, so
+// a rush of confirmations or a slow mail server never holds a seat back.
+const seatsQueue = "seats"
+
 const riverMigrationLockID int64 = 874321902
 
 // NewQueue runs River's schema migrations (serialized with a Postgres advisory
@@ -64,7 +68,7 @@ func NewQueue(ctx context.Context, pool *pgxpool.Pool, store Store, sender mail.
 
 	client, err := river.NewClient(driver, &river.Config{
 		Workers:     workers,
-		Queues:      map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}},
+		Queues:      map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 16}, seatsQueue: {MaxWorkers: 8}},
 		MaxAttempts: 5,
 		Logger:      logger,
 	})
@@ -102,6 +106,10 @@ func (q *Queue) Stop(ctx context.Context) error {
 
 // InsertTx inserts a job of any registered kind inside tx.
 func (q *Queue) InsertTx(ctx context.Context, tx pgx.Tx, args registration.JobArgs) error {
-	_, err := q.client.InsertTx(ctx, tx, args, nil)
+	var opts *river.InsertOpts
+	if _, ok := args.(SeatReleasedJobArgs); ok {
+		opts = &river.InsertOpts{Queue: seatsQueue}
+	}
+	_, err := q.client.InsertTx(ctx, tx, args, opts)
 	return err
 }

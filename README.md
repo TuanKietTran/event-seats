@@ -8,9 +8,13 @@ seat promotes the first person on the waitlist.
 > tests, and local container/Compose/Kubernetes verifications are in place. See
 > [Not done / next](#not-done--next) for remaining production items.
 
-Events are created from booking templates (concert, cinema, limited event,
-custom). Each one sets who picks the seat, who gets a contested place, limits,
+Events are created from ten booking templates (concert, cinema, theatre, match
+day, festival, workshop and more). Each one sets who picks the seat, who gets a contested place, limits,
 holds, booking windows and vouchers. See [docs/booking-engine.md](docs/booking-engine.md).
+
+Crowds of up to a million bots have been sent at a copy of every template. The
+recordings play at `/bots`; [docs/booking-engine.md](docs/booking-engine.md#bot-runs)
+says how to run them.
 
 ## Stack
 

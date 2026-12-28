@@ -30,14 +30,14 @@ const DefaultCurrency = "VND"
 // ListEvents returns all events with live confirmed and waitlisted counts.
 func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+eventColumns+`, COALESCE(c.confirmed, 0), COALESCE(c.waitlisted, 0)
+		SELECT `+eventColumns+`, c.confirmed, c.waitlisted
 		FROM events
-		LEFT JOIN (
-			SELECT event_id,
-			       COUNT(*) FILTER (WHERE status = 'confirmed') AS confirmed,
+		CROSS JOIN LATERAL (
+			SELECT COUNT(*) FILTER (WHERE status = 'confirmed') AS confirmed,
 			       COUNT(*) FILTER (WHERE status = 'waitlisted') AS waitlisted
-			FROM registrations GROUP BY event_id
-		) c ON c.event_id = events.id
+			FROM registrations
+			WHERE event_id = events.id AND status IN ('confirmed', 'waitlisted', 'promoted')
+		) c
 		WHERE $1 = 0 OR tenant_id = $1
 		ORDER BY starts_at ASC, id ASC`, s.tenant)
 	if err != nil {

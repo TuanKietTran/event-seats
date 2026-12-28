@@ -50,8 +50,11 @@ type Event struct {
 	// ClosesHoursBefore opens booking now and closes it that many hours
 	// before the start. 0 means no booking window.
 	ClosesHoursBefore int
-	// Voucher is the code every fourth person books with.
+	// Voucher is the code every fourth person books with, or everybody when
+	// the template lets nobody in without one.
 	Voucher string
+	// Answers are what everybody answers at checkout.
+	Answers registration.Answers
 	// Snacks makes every third person order from the cinema's snack step.
 	Snacks bool
 	// WaitFor lists seats people wait for, one entry per person. They come
@@ -61,8 +64,8 @@ type Event struct {
 
 // booking is what person i of the event asks for.
 func (e Event) booking(i int, p Person) registration.BookingRequest {
-	req := registration.BookingRequest{Name: p.Name, Email: p.Email}
-	if e.Voucher != "" && i%4 == 0 {
+	req := registration.BookingRequest{Name: p.Name, Email: p.Email, Answers: e.Answers}
+	if e.Voucher != "" && (i%4 == 0 || e.Template == "members") {
 		req.Voucher = e.Voucher
 	}
 	if e.Snacks && i%3 == 0 {

@@ -25,6 +25,12 @@ event.
 | `concert` | seated, pick | `event_line` | 4 | 10 min | optional |
 | `cinema` | seated, pick | `seat_line` | 8 | 5 min | optional |
 | `limited` | general | `no_line` | 1 | none | required |
+| `theatre` | seated, assigned | `event_line` | 6 | none | optional |
+| `match` | seated, pick | `seat_line` | 4 | 3 min | required |
+| `festival` | general | `event_line` | 6 | none | optional |
+| `workshop` | general | `event_line` | 1 | none | optional |
+| `members` | seated, pick, code required | `no_line` | 2 | 10 min | required |
+| `entry` | general | `event_line` | 8 | none | optional |
 | `custom` | seated, pick | `event_line` | 1 | server default | optional |
 
 `custom` is also what an event gets when no template is named. Organizers can
@@ -45,7 +51,11 @@ Every rule is first come, first served. They differ in which line counts.
 - **`no_line`**: no waitlist. Sold out means sold out, and a returned place goes
   to the next person who books.
 
-"First" is decided under a lock on the event row, so it holds across replicas.
+"First" is decided under a lock on the event row, so it holds across replicas:
+the time of a booking is taken once the lock is held. At most two requests per
+event and replica wait for that lock with a database connection in hand; the
+others wait before taking one, so a rush on one event leaves the rest of the site
+responsive. Freed seats reach the waitlist through a job queue of their own.
 Four rules follow from it:
 
 1. A held seat counts as gone, for bookings and for promotions.
@@ -119,6 +129,30 @@ rules in `looks.css`.
 `PUT /look` chooses the site's look, `PUT /looks/{key}` saves one, `GET /tenant`
 returns all of them with the site's choice, and `look` on an event or a template
 overrides it.
+
+## Bot runs
+
+`api/cmd/bots` sends a crowd at a running server and checks the rules above
+against what the organizer sees. It only talks to a local or `.internal`
+address, creates a tenant per scenario and does not clean up, so give it a
+throwaway database.
+
+```sh
+export ADMIN_PASSWORD=...            # of the copy under test
+cd api
+go run ./cmd/bots run -n 1000000     # each template, one after the other
+go run ./cmd/bots combos -n 500      # each of the 240 rule combinations
+go run ./cmd/bots replay runs/concert-1000000.json.gz
+go run ./cmd/bots publish -out ../web/public/bots runs/*-1000000.json.gz
+```
+
+Every run is recorded: each request that tried to change something with its
+answer, and the size of the crowd every 250 ms. `replay` sends a recording again,
+in order, to a fresh event. `/bots` plays the published ones.
+
+All bots of a run are on the site at the same moment, but at most 176 of their
+requests are under way at once (`-readers`, `-writers`); the others wait for
+their turn, as they would behind a proxy.
 
 ## Limits
 

@@ -113,5 +113,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/api/')) return;
+  // Recordings are large, and videos are fetched in ranges, which a cache
+  // cannot store.
+  if (url.pathname.startsWith('/bots/')) return;
   event.respondWith(staleWhileRevalidate(request));
 });

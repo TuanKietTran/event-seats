@@ -205,6 +205,87 @@ func BuiltinTemplates() []Template {
 			FlowSteps: []FlowStep{},
 		},
 		{
+			Key: "theatre", Name: "Theatre", Builtin: true,
+			Description: "The house gives out the best free seats from the front. Up to 6 per person, one waitlist.",
+			Kind:        KindSeated, SeatsPerRow: ptr(14), RowLabels: ptr(RowLabelsLetters), AisleAfter: ptr(7),
+			Capacity: 280,
+			Rules: Rules{
+				SeatChoice: SeatAssigned, Conflict: ConflictEventLine, MaxPerPerson: 6,
+				Voucher: VoucherOptional, Window: WindowOptional,
+			},
+			FlowSteps: []FlowStep{},
+		},
+		{
+			Key: "match", Name: "Match day", Builtin: true,
+			Description: "Numbered rows, 3 minutes to check out, up to 4 per person. A seat you want has its own waitlist.",
+			Kind:        KindSeated, SeatsPerRow: ptr(20), RowLabels: ptr(RowLabelsNumbers), AisleAfter: ptr(10),
+			Capacity: 1000,
+			Rules: Rules{
+				SeatChoice: SeatPick, Conflict: ConflictSeatLine, MaxPerPerson: 4,
+				HoldMinutes: 3, Voucher: VoucherOff, Window: WindowRequired,
+			},
+			FlowSteps: []FlowStep{{
+				Key: "side", Title: "Who do you support", Kind: FlowChoice, Required: true,
+				Options: []FlowOption{{ID: "home", Label: "Home"}, {ID: "away", Label: "Away"}},
+			}},
+		},
+		{
+			Key: "festival", Name: "Festival", Builtin: true,
+			Description: "General admission with a big capacity. Up to 6 passes per person, one waitlist.",
+			Kind:        KindGeneral,
+			Capacity:    5000,
+			Rules: Rules{
+				Conflict: ConflictEventLine, MaxPerPerson: 6,
+				Voucher: VoucherOptional, Window: WindowOptional,
+			},
+			FlowSteps: []FlowStep{{
+				Key: "camping", Title: "Camping", Kind: FlowChoice,
+				Options: []FlowOption{{ID: "none", Label: "No tent"}, {ID: "tent", Label: "Own tent"}, {ID: "van", Label: "Van"}},
+			}},
+		},
+		{
+			Key: "workshop", Name: "Workshop", Builtin: true,
+			Description: "A small class. One place per person, a question about experience, and a waitlist.",
+			Kind:        KindGeneral,
+			Capacity:    16,
+			Rules: Rules{
+				Conflict: ConflictEventLine, MaxPerPerson: 1,
+				Voucher: VoucherOptional, Window: WindowOptional,
+			},
+			FlowSteps: []FlowStep{
+				{
+					Key: "level", Title: "Experience", Kind: FlowChoice, Required: true,
+					Options: []FlowOption{{ID: "first", Label: "First time"}, {ID: "some", Label: "Some"}, {ID: "regular", Label: "Regular"}},
+				},
+				{Key: "notes", Title: "Anything we should know", Kind: FlowText},
+			},
+		},
+		{
+			Key: "members", Name: "Members' night", Builtin: true,
+			Description: "Only people with a code can book, two seats each, inside a booking window. No waitlist.",
+			Kind:        KindSeated, SeatsPerRow: ptr(10), RowLabels: ptr(RowLabelsLetters), AisleAfter: ptr(5),
+			Capacity: 100,
+			Rules: Rules{
+				SeatChoice: SeatPick, Conflict: ConflictNoLine, MaxPerPerson: 2,
+				HoldMinutes: 10, Voucher: VoucherRequired, Window: WindowRequired,
+			},
+			FlowSteps: []FlowStep{},
+		},
+		{
+			Key: "entry", Name: "Timed entry", Builtin: true,
+			Description: "A museum or a tour: one time slot with a fixed number of people, up to 8 per booker.",
+			Kind:        KindGeneral,
+			Capacity:    40,
+			Rules: Rules{
+				Conflict: ConflictEventLine, MaxPerPerson: 8,
+				Voucher: VoucherOptional, Window: WindowOptional,
+			},
+			FlowSteps: []FlowStep{{
+				Key: "guide", Title: "Audio guide", Kind: FlowMulti,
+				Options: []FlowOption{{ID: "vi", Label: "Vietnamese"}, {ID: "en", Label: "English"}},
+			}},
+		},
+		{
 			Key: CustomTemplate, Name: "Custom", Builtin: true,
 			Description: "Start from the plain rules and set each one yourself.",
 			Kind:        KindSeated, SeatsPerRow: ptr(DefaultSeatsPerRow), RowLabels: ptr(DefaultRowLabels), AisleAfter: ptr(DefaultAisleAfter),

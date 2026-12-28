@@ -1,4 +1,4 @@
-import { createApp } from "vue";
+import { createApp, defineAsyncComponent } from "vue";
 import App from "./App.vue";
 import AdminApp from "./admin/AdminApp.vue";
 import CancelLinkPage from "./features/registrations/components/CancelLinkPage.vue";
@@ -12,8 +12,11 @@ import "./look/looks.css";
 const path = toAppPath(window.location.pathname);
 const useAdmin = path === "/admin" || path.startsWith("/admin/");
 const useCancelPage = path === "/cancel";
+const useBotsPage = window.location.pathname.replace(/\/$/, "") === "/bots";
 
-const root = useCancelPage
+const root = useBotsPage
+  ? defineAsyncComponent(() => import("./bots/BotsPage.vue"))
+  : useCancelPage
   ? CancelLinkPage
   : useAdmin
     ? AdminApp
@@ -21,7 +24,7 @@ const root = useCancelPage
 
 void loadSite().then(() => {
   // The admin pages keep one look, so tools stay where they are.
-  if (!useAdmin) applyLook();
+  if (!useAdmin && !useBotsPage) applyLook();
   createApp(siteMissing.value ? SiteMissing : root).mount("#app");
 });
 

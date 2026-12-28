@@ -1,7 +1,9 @@
 package registration
 
 import (
+	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,6 +54,25 @@ type core struct {
 	now     func() time.Time
 	enqueue EnqueueFunc
 	holdTTL time.Duration
+	doors   sync.Map // event id -> chan struct{}, see enter
+}
+
+// connsPerEvent is how many connections may wait for one event's row lock.
+const connsPerEvent = 2
+
+// enter waits for a turn at an event, before a connection is taken. Only one
+// transaction at a time gets past the row lock anyway; without this, a rush on
+// one event would fill the pool with waiting connections and nobody could even
+// look at the other events.
+func (c *core) enter(ctx context.Context, eventID int64) (leave func(), err error) {
+	door, _ := c.doors.LoadOrStore(eventID, make(chan struct{}, connsPerEvent))
+	turn := door.(chan struct{})
+	select {
+	case turn <- struct{}{}:
+		return func() { <-turn }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // NewStore returns a Store for the main tenant, backed by pool.

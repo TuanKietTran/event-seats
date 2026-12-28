@@ -268,6 +268,11 @@ func (s *Store) SweepHolds(ctx context.Context) (int, error) {
 
 // withEvent runs fn in a transaction that holds the event row lock.
 func (s *Store) withEvent(ctx context.Context, eventID int64, fn func(pgx.Tx, Event) error) error {
+	leave, err := s.enter(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		ev, err := s.lockEvent(ctx, tx, eventID)
 		if err != nil {

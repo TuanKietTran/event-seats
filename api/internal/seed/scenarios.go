@@ -49,7 +49,40 @@ func programme() []Event {
 		sale{"Rare Book Morning", 40, 23}, sale{"Rooftop Star Count", 35, 31}, sale{"Ceramics Seconds Sale", 45, 9})...)
 	out = append(out, workshops("Workshop Hall",
 		"Bookbinding for Beginners", "Repair Cafe", "Night Photography Walk", "Letterpress Afternoon")...)
+	out = append(out, more()...)
 	return append(out, past("Low Tide Orchestra in Hai Phong", "The Borrowed Violins in Da Lat")...)
+}
+
+// more has one event for each of the other templates.
+func more() []Event {
+	return []Event{
+		{
+			Title: "The Understudies", StartsInDays: 7, Hour: 12, Minute: 30, Capacity: 84,
+			Template: "theatre", Venue: "Old Market Theatre", PriceMinor: 320_000, People: crowd(3, 41), Voucher: "ENCORE20",
+		},
+		{
+			Title: "Harbour v. Highlands", StartsInDays: 11, Hour: 12, Capacity: 120, ClosesHoursBefore: 2,
+			Template: "match", Venue: "Riverside Ground", PriceMinor: 150_000, People: crowd(8, 44),
+			Answers: registration.Answers{"side": {"home"}},
+		},
+		{
+			Title: "Low Tide Weekend", StartsInDays: 40, Hour: 3, Capacity: 400,
+			Template: "festival", Venue: "Long Sand", PriceMinor: 1_200_000, People: crowd(0, 48), Voucher: "ENCORE20",
+		},
+		{
+			Title: "Bread for Beginners", StartsInDays: 8, Hour: 2, Capacity: 12,
+			Template: "workshop", Venue: "Workshop Hall", PriceMinor: 420_000, People: crowd(21, 15),
+			Answers: registration.Answers{"level": {"first"}},
+		},
+		{
+			Title: "Members' Preview: Winter Prints", StartsInDays: 5, Hour: 11, Capacity: 40, ClosesHoursBefore: 6,
+			Template: "members", Venue: "Studio 4", PriceMinor: 60_000, People: crowd(30, 18), Voucher: "ENCORE20",
+		},
+		{
+			Title: "The Rain Museum, 10:00", StartsInDays: 3, Hour: 3, Capacity: 40,
+			Template: "entry", Venue: "The Rain Museum", PriceMinor: 80_000, People: crowd(15, 27), Voucher: "MATINEE10",
+		},
+	}
 }
 
 type tour struct {

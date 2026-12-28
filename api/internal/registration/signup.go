@@ -69,9 +69,12 @@ func (s *Store) Book(ctx context.Context, eventID int64, req BookingRequest) (*R
 	var refused error // committed together with the rejected registration
 	err = s.withEvent(ctx, eventID, func(tx pgx.Tx, ev Event) error {
 		reg.PriceMinor = ev.PriceMinor
+		// The time is taken under the event lock. now() would be when the
+		// transaction began, and somebody who began earlier but got the lock
+		// later would overtake people already in line.
 		err := tx.QueryRow(ctx, `
-			INSERT INTO registrations (event_id, name, email, status, access_token_hash, price_minor)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO registrations (event_id, name, email, status, access_token_hash, price_minor, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())
 			RETURNING id, created_at`, eventID, name, email, Requested, tokenHash, ev.PriceMinor).
 			Scan(&reg.ID, &reg.CreatedAt)
 		if err != nil {
