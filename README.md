@@ -13,7 +13,7 @@ day, festival, workshop and more). Each one sets who picks the seat, who gets a 
 holds, booking windows and vouchers. See [docs/booking-engine.md](docs/booking-engine.md).
 
 Crowds of up to a million bots have been sent at a copy of every template. The
-recordings play at `/bots`; [docs/booking-engine.md](docs/booking-engine.md#bot-runs)
+recordings play at `/demo/bots`; [docs/booking-engine.md](docs/booking-engine.md#bot-runs)
 says how to run them.
 
 ## Stack
@@ -107,8 +107,8 @@ owner sets one.
 A look is a page template made of smaller ones: colors, title typeface and
 corners (the base theme), page layout and event list, then event header, seat
 map, pictures, where booking opens and whether its steps come one at a time.
-Fourteen looks ship with the app; `/looks` shows each on a demo site and has a
-bench to mix the parts. Under `/admin/look` an organizer
+Fourteen looks ship with the app: `/looks` is a bench to choose and mix them,
+`/demo` lists the demo sites that use them. Under `/admin/look` an organizer
 picks one, changes any part next to a live preview and saves the mix as their own.
 An event, or an event template, can name its own look; the page layout always
 stays the site's.

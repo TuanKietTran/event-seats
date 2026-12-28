@@ -15,10 +15,16 @@ const path = toAppPath(window.location.pathname);
 const useAdmin = path === "/admin" || path.startsWith("/admin/");
 const useCancelPage = path === "/cancel";
 const page = window.location.pathname.replace(/\/$/, "");
-const useBotsPage = page === "/bots";
+// The front page is the booking engine itself. Everything about it is apart:
+// /demo has the demo sites and the bot runs, /looks the choice of layouts.
+if (page === "/bots") window.location.replace(`/demo/bots${window.location.hash}`);
+const useBotsPage = page === "/bots" || page === "/demo/bots";
+const useDemoPage = page === "/demo";
 const useLooksPage = page === "/looks";
 
-const root = useLooksPage
+const root = useDemoPage
+  ? defineAsyncComponent(() => import("./demo/DemoPage.vue"))
+  : useLooksPage
   ? defineAsyncComponent(() => import("./look/LooksPage.vue"))
   : useBotsPage
   ? defineAsyncComponent(() => import("./bots/BotsPage.vue"))
@@ -30,7 +36,7 @@ const root = useLooksPage
 
 void loadSite().then(() => {
   // The admin pages keep one look, so tools stay where they are.
-  if (!useAdmin && !useBotsPage && !useLooksPage) applyLook();
+  if (!useAdmin && !useBotsPage && !useDemoPage && !useLooksPage) applyLook();
   createApp(siteMissing.value ? SiteMissing : root).mount("#app");
 });
 

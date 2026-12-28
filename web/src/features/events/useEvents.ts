@@ -7,6 +7,7 @@ import {
   saveCopy,
   serverUnreachable,
 } from "../../shared/offline";
+import { openingEvent } from "./rules";
 import type { EventDetailResponse } from "./types";
 import type { PublicRegistration } from "../registrations/types";
 import { createEvent, fetchEventDetail, listEvents } from "./api";
@@ -100,9 +101,9 @@ export function useEvents() {
     const applyList = async (list: EventSummary[]) => {
       events.value = list;
       if (!keepSelection || selectedEventId.value === null) {
-        selectedEventId.value = list[0]?.id ?? null;
+        selectedEventId.value = openingEvent(list)?.id ?? null;
       } else if (!list.some((e) => e.id === selectedEventId.value)) {
-        selectedEventId.value = list[0]?.id ?? null;
+        selectedEventId.value = openingEvent(list)?.id ?? null;
       }
       if (selectedEventId.value !== null) {
         await loadEventDetail(selectedEventId.value, silent);

@@ -4,7 +4,7 @@
   padding: 24px 24px 96px;
 }
 
-.bots a {
+.bots a:not(.page-nav a) {
   color: var(--text-secondary);
 }
 
@@ -12,15 +12,6 @@
 .bots button:focus-visible {
   outline: 2px solid var(--lamp);
   outline-offset: 2px;
-}
-
-.bots-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 500;
-  color: var(--text);
-  text-decoration: none;
 }
 
 .bots-head {

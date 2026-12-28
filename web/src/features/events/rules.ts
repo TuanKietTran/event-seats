@@ -46,3 +46,14 @@ export function bookingState(event: EventSummary, now = Date.now()): BookingStat
     label: canPickSeats(event) ? "Take any seat" : "Reserve seat",
   };
 }
+
+/**
+ * The event a site opens on: the next one with a seat to pick right now, else
+ * the next one with any place left, else simply the next one.
+ */
+export function openingEvent(list: EventSummary[]): EventSummary | undefined {
+  const bookable = list.filter(
+    (e) => bookingState(e).open && e.confirmed_count < e.capacity,
+  );
+  return bookable.find(canPickSeats) ?? bookable[0] ?? list[0];
+}

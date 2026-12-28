@@ -140,7 +140,7 @@ markup, so a tenant cannot put code on a page. To add a variant: extend that
 list, `PARTS` in `web/src/look/look.ts` (a test compares the two), and either a
 component in `parts.ts` or rules in `themes.css` and `pages.css`.
 
-`/looks` shows every built-in look on a demo site and lets anybody mix parts.
+`/looks` lets anybody choose and mix looks; `/demo` lists a demo site for each.
 `?look=museum` on any site previews a look without changing the site.
 
 Events of one series share a picture. The pictures are in `web/public/art`,
@@ -170,7 +170,7 @@ go run ./cmd/bots publish -out ../web/public/bots runs/*-1000000.json.gz
 
 Every run is recorded: each request that tried to change something with its
 answer, and the size of the crowd every 250 ms. `replay` sends a recording again,
-in order, to a fresh event. `/bots` plays the published ones.
+in order, to a fresh event. `/demo/bots` plays the published ones.
 
 All bots of a run are on the site at the same moment, but at most 176 of their
 requests are under way at once (`-readers`, `-writers`); the others wait for

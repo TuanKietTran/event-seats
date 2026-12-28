@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import PageNav from "../demo/PageNav.vue";
 import ReplayStage from "./ReplayStage.vue";
 import { describeRules, type Reel, type Summary } from "./reel";
 import "./bots.css";
@@ -96,7 +97,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="bots">
-    <nav class="bots-nav"><a href="/">event-seats</a></nav>
+    <PageNav />
 
     <header class="bots-head">
       <h1>{{ runs.length ? `${runs.length} sold-out nights, ${count(runs[0].bots)} bots at each door` : "Bot runs" }}</h1>

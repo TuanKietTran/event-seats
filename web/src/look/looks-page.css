@@ -26,10 +26,16 @@
   gap: 16px;
 }
 
-.looks-page .looks-site {
-  margin-bottom: 40px;
-  font-weight: 500;
-  color: var(--text);
+.looks-page .page-nav {
+  margin-bottom: 32px;
+}
+
+.looks-mix {
+  margin-top: 32px;
+}
+
+.demo-runs {
+  max-width: 640px;
 }
 
 .looks-page h1 {

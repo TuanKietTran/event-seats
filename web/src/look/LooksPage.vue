@@ -1,37 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { collections } from "./art";
+import PageNav from "../demo/PageNav.vue";
 import ArtCredit from "./ArtCredit.vue";
 import ArtPicture from "./ArtPicture.vue";
 import { looks, PARTS, type Look, type PartName } from "./look";
 import "./looks-page.css";
 
-// A public tour of the looks: every built-in one on a demo site, a bench to
-// mix the parts, and the pictures with their credits.
-const SITES: Record<string, string> = {
-  hall: "harbour-hall",
-  cinema: "lantern-cinemas",
-  studio: "north-studio",
-  playhouse: "old-market-theatre",
-  terrace: "riverside-ground",
-  field: "long-sand",
-  museum: "rain-museum",
-  observatory: "hilltop-observatory",
-  press: "paper-mill",
-  ferry: "ferry-line",
-  glasshouse: "glasshouse",
-  basement: "low-ceiling",
-  table: "long-table",
-};
-
+// Where a layout is chosen: a bench to mix the parts of a look on a working
+// site, and the pictures with their credits. The demo sites are at /demo.
 const shown = computed(() => looks.value.filter((l) => l.builtin));
-const addressOf = (l: Look) => (SITES[l.key] ? `/t/${SITES[l.key]}` : "/");
-
-function partsOf(l: Look): string {
-  const label = (part: PartName) => (PARTS[part] as Record<string, string>)[l[part]];
-  return [label("theme"), label("type"), label("layout")].join(" · ");
-}
-
 const parts: [PartName, string][] = [
   ["theme", "Colors"], ["type", "Titles"], ["corners", "Corners"],
   ["layout", "Layout"], ["list", "Event list"], ["header", "Header"],
@@ -80,28 +58,17 @@ onMounted(() => {
 
 <template>
   <main class="looks-page">
+    <PageNav />
     <header class="looks-head">
-      <p class="looks-site">event-seats</p>
-      <h1>{{ shown.length }} looks, one booking engine</h1>
+      <h1>Choose a look</h1>
       <p>
-        A look is a page template put together from ten smaller ones. Each of
-        these is a working site with its own programme: open one and book.
+        A look is a page template put together from ten smaller ones. Start from
+        one of {{ shown.length }}, change any part, and the site follows.
+        Nothing is saved.
       </p>
     </header>
 
-    <ul class="looks-grid">
-      <li v-for="l in shown" :key="l.key">
-        <a :href="addressOf(l)" class="look-card">
-          <img :src="`/looks/${l.key}.webp`" alt="" width="960" height="600" loading="lazy">
-          <span class="look-name">{{ l.name }}</span>
-          <span class="look-parts">{{ partsOf(l) }}</span>
-        </a>
-      </li>
-    </ul>
-
-    <section class="looks-section" aria-labelledby="mix-title">
-      <h2 id="mix-title">Mix your own</h2>
-      <p>Change any part and the site below follows. Nothing is saved.</p>
+    <section class="looks-mix" aria-label="Mix a look">
       <div class="mix">
         <div class="mix-parts">
           <label>
