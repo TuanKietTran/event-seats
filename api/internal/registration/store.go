@@ -38,17 +38,25 @@ var (
 	ErrCapacityBelowConfirmed = errors.New("capacity is below the confirmed count")
 )
 
-// Store performs seat operations against the database.
+// Store performs seat operations against the database, for one tenant.
 type Store struct {
+	*core
+	// tenant is whose data this store sees. Event lookups and locks filter by
+	// it, so another tenant's event is simply not found.
+	tenant int64
+}
+
+// core is what the stores of all tenants share.
+type core struct {
 	pool    *pgxpool.Pool
 	now     func() time.Time
 	enqueue EnqueueFunc
 	holdTTL time.Duration
 }
 
-// NewStore returns a Store backed by pool.
+// NewStore returns a Store for the main tenant, backed by pool.
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool}
+	return &Store{core: &core{pool: pool}, tenant: MainTenant}
 }
 
 // SetEnqueueFunc lets the queue layer inject transactional job inserts so

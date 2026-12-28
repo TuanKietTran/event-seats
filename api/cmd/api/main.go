@@ -96,7 +96,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 		logger.Info("mail enabled")
 	}
 
-	q, err := queue.NewQueue(ctx, pool, store, sender, logger)
+	q, err := queue.NewQueue(ctx, pool, store.AllTenants(), sender, logger)
 	if err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func run(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slo
 		return err
 	}
 
-	go sweepHolds(ctx, store, logger)
+	go sweepHolds(ctx, store.AllTenants(), logger)
 	if cfg.SeedDemo {
 		// Beside the server, so a slow or failed seed never keeps it down.
 		go func() {

@@ -32,7 +32,15 @@ type Auth struct {
 	secure       bool   // forced Secure when true
 	autoSecure   bool   // derive Secure per request when true
 	passwordHash []byte // sha256 of the configured admin password
+	cookie       string // cookie name
+	path         string // where the browser sends it
 
+	*limiter
+}
+
+// limiter counts failed logins per client. All realms share one, so trying
+// tenants in turn gains nothing.
+type limiter struct {
 	mu       sync.Mutex
 	throttle map[string]*throttleWindow
 }
@@ -47,13 +55,15 @@ type throttleWindow struct {
 // or "false".
 func New(password, cookieMode string) *Auth {
 	if password == "" {
-		return &Auth{throttle: map[string]*throttleWindow{}}
+		return &Auth{cookie: CookieName, path: "/", limiter: &limiter{throttle: map[string]*throttleWindow{}}}
 	}
 	a := &Auth{
 		enabled:      true,
 		key:          key(password),
 		passwordHash: digest(password),
-		throttle:     map[string]*throttleWindow{},
+		cookie:       CookieName,
+		path:         "/",
+		limiter:      &limiter{throttle: map[string]*throttleWindow{}},
 	}
 	switch cookieMode {
 	case "true":
@@ -64,6 +74,30 @@ func New(password, cookieMode string) *Auth {
 		a.autoSecure = true
 	}
 	return a
+}
+
+// Realm returns auth for one tenant. Its sessions use their own key and cookie,
+// so a tenant's session opens neither another tenant nor the site. secret is
+// the tenant's stored password hash: a new password ends the old sessions.
+// The password itself is checked by the caller; without one nobody gets in.
+func (a *Auth) Realm(slug, secret, path string) *Auth {
+	mac := hmac.New(sha256.New, a.key)
+	mac.Write([]byte("tenant\x00" + slug + "\x00" + secret))
+	return &Auth{
+		enabled:    a.enabled && secret != "",
+		key:        mac.Sum(nil),
+		secure:     a.secure,
+		autoSecure: a.autoSecure,
+		cookie:     "es_tenant_" + slug,
+		path:       path,
+		limiter:    a.limiter,
+	}
+}
+
+// HasSession reports whether the request carries a valid session.
+func (a *Auth) HasSession(r *http.Request, now time.Time) bool {
+	cookie, err := r.Cookie(a.cookie)
+	return err == nil && a.Valid(cookie.Value, now)
 }
 
 // key derives the session HMAC key from the password.
@@ -86,7 +120,7 @@ func sign(key []byte, enc string) string {
 }
 
 // Login writes a signed session cookie onto the response: HttpOnly,
-// SameSite=Strict, Path=/, Max-Age 8h, Secure per the auth configuration.
+// SameSite=Strict, Max-Age 8h, Secure per the auth configuration.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request, now time.Time) {
 	payload := make([]byte, 24) // uint64 expiry + 16 random bytes
 	binary.BigEndian.PutUint64(payload, uint64(now.Add(TTL).Unix()))
@@ -96,11 +130,11 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, now time.Time) {
 	}
 	enc := base64.RawURLEncoding.EncodeToString(payload)
 	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName,
+		Name:     a.cookie,
 		Value:    sign(a.key, enc),
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Path:     "/",
+		Path:     a.path,
 		MaxAge:   int(TTL.Seconds()),
 		Secure:   a.CookieSecure(r),
 	})
@@ -109,11 +143,11 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, now time.Time) {
 // Logout expires the session cookie immediately.
 func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName,
+		Name:     a.cookie,
 		Value:    "",
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Path:     "/",
+		Path:     a.path,
 		MaxAge:   -1,
 		Expires:  time.Unix(1, 0),
 		Secure:   a.CookieSecure(r),
@@ -163,7 +197,7 @@ func PasswordMatches(expected, provided string) bool {
 // CheckPassword reports whether provided is the configured admin password,
 // compared in constant time over sha256 digests.
 func (a *Auth) CheckPassword(provided string) bool {
-	if !a.enabled {
+	if !a.enabled || a.passwordHash == nil {
 		return false
 	}
 	return subtle.ConstantTimeCompare(a.passwordHash, digest(provided)) == 1

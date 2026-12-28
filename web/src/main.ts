@@ -2,9 +2,12 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import AdminApp from "./admin/AdminApp.vue";
 import CancelLinkPage from "./features/registrations/components/CancelLinkPage.vue";
+import SiteMissing from "./shared/SiteMissing.vue";
+import { loadSite } from "./shared/loadSite";
+import { siteMissing, toAppPath } from "./shared/site";
 import "./style.css";
 
-const path = window.location.pathname;
+const path = toAppPath(window.location.pathname);
 const useAdmin = path === "/admin" || path.startsWith("/admin/");
 const useCancelPage = path === "/cancel";
 
@@ -14,7 +17,9 @@ const root = useCancelPage
     ? AdminApp
     : App;
 
-createApp(root).mount("#app");
+void loadSite().then(() => {
+  createApp(siteMissing.value ? SiteMissing : root).mount("#app");
+});
 
 // Production only: cache the shell and last events data so the client
 // still loads and shows saved state when the server is unreachable.

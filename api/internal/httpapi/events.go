@@ -9,7 +9,7 @@ import (
 )
 
 func (h *handler) listEvents(w http.ResponseWriter, r *http.Request) {
-	events, err := h.store.ListEvents(r.Context())
+	events, err := h.db(r).ListEvents(r.Context())
 	if err != nil {
 		slog.Error("list events", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal", "failed to load events")
@@ -70,7 +70,7 @@ func (h *handler) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	opts := req.createOptions()
-	ev, err := h.store.CreateEvent(r.Context(), req.Title, req.StartsAt, req.Capacity, opts)
+	ev, err := h.db(r).CreateEvent(r.Context(), req.Title, req.StartsAt, req.Capacity, opts)
 	if err != nil {
 		writeStoreError(w, "create event", err)
 		return
@@ -133,7 +133,7 @@ func (h *handler) updateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	patch := req.patch()
-	ev, err := h.store.UpdateEvent(r.Context(), eventID, patch)
+	ev, err := h.db(r).UpdateEvent(r.Context(), eventID, patch)
 	if err != nil {
 		writeStoreError(w, "update event", err)
 		return
@@ -146,7 +146,7 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ev, regs, err := h.store.EventDetail(r.Context(), eventID)
+	ev, regs, err := h.db(r).EventDetail(r.Context(), eventID)
 	if err != nil {
 		writeStoreError(w, "get event", err)
 		return
@@ -154,7 +154,7 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	// Anonymous visitors only learn which seats and waitlist places are
 	// taken: no names, emails or ids. Admins get everything.
 	var visible any = registration.Public(regs)
-	if h.admin.isAdmin(r) {
+	if h.isAdmin(r) {
 		visible = regs
 		// Names and emails: no cache may keep them, the service worker included.
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -162,7 +162,7 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	// Seats only: which labels are taken, held or waited for, never by whom.
 	seats := registration.SeatMap{}
 	if ev.Kind == registration.KindSeated {
-		seats, err = h.store.SeatAvailability(r.Context(), eventID)
+		seats, err = h.db(r).SeatAvailability(r.Context(), eventID)
 		if err != nil {
 			writeStoreError(w, "seat availability", err)
 			return

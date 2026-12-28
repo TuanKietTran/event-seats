@@ -11,7 +11,7 @@ import (
 )
 
 // This file decides who gets a place. Everything here runs under the event row
-// lock (LockEvent), which is what makes "first" well defined.
+// lock (lockEvent), which is what makes "first" well defined.
 
 // availability is what an event has to give away right now.
 type availability struct {
@@ -269,7 +269,7 @@ func (s *Store) SweepHolds(ctx context.Context) (int, error) {
 // withEvent runs fn in a transaction that holds the event row lock.
 func (s *Store) withEvent(ctx context.Context, eventID int64, fn func(pgx.Tx, Event) error) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		ev, err := LockEvent(ctx, tx, eventID)
+		ev, err := s.lockEvent(ctx, tx, eventID)
 		if err != nil {
 			return err
 		}

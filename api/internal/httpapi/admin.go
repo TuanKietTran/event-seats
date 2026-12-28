@@ -20,16 +20,21 @@ type adminLoginRequest struct {
 	Password string `json:"password"`
 }
 
-// loginHandler serves POST /api/admin/login: 204 + cookie on success, 401 on
+// login serves POST /api/admin/login: 204 + cookie on success, 401 on
 // a wrong password, 429 past the per-IP failure throttle, 503 when admin is
 // disabled.
-func (h *adminHandler) loginHandler(w http.ResponseWriter, r *http.Request) {
-	if h.auth == nil {
+func (h *handler) login(w http.ResponseWriter, r *http.Request) {
+	site := h.site(r)
+	auth, check := h.admin.auth, h.admin.auth.CheckPassword
+	if site.auth != nil {
+		auth, check = site.auth, site.tenant.CheckPassword
+	}
+	if auth == nil {
 		writeError(w, http.StatusServiceUnavailable, "admin_disabled", "admin login is disabled")
 		return
 	}
 	now := nowFn()
-	if !h.auth.AllowLogin(r, now) {
+	if !auth.AllowLogin(r, now) {
 		writeError(w, http.StatusTooManyRequests, "throttled", "too many failed attempts, try again later")
 		return
 	}
@@ -38,44 +43,47 @@ func (h *adminHandler) loginHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	if !h.auth.CheckPassword(req.Password) {
+	if !check(req.Password) {
 		// Only failed logins count against the throttle; successful logins
 		// must not consume the client's budget.
-		h.auth.RecordFailure(r, now)
+		auth.RecordFailure(r, now)
 		writeError(w, http.StatusUnauthorized, "unauthorized", "invalid credentials")
 		return
 	}
-	h.auth.Login(w, r, now)
+	auth.Login(w, r, now)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// logoutHandler serves POST /api/admin/logout: 204 and an expired cookie.
-func (h *adminHandler) logoutHandler(w http.ResponseWriter, r *http.Request) {
-	if h.auth == nil {
+// logout serves POST /api/admin/logout: 204 and an expired cookie.
+func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
+	if h.admin.auth == nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 		return
 	}
-	h.auth.Logout(w, r)
+	// On a tenant's site this ends both ways of being signed in there.
+	if auth := h.site(r).auth; auth != nil {
+		auth.Logout(w, r)
+	}
+	h.admin.auth.Logout(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// sessionHandler serves GET /api/admin/session: {"admin":true} with a valid
+// session serves GET /api/admin/session: {"admin":true} with a valid
 // session, 401 otherwise.
-func (h *adminHandler) sessionHandler(w http.ResponseWriter, r *http.Request) {
-	if h.auth != nil {
-		if cookie, err := r.Cookie(adminauth.CookieName); err == nil && h.auth.Valid(cookie.Value, nowFn()) {
-			writeJSON(w, http.StatusOK, map[string]any{"admin": true})
-			return
-		}
+func (h *handler) session(w http.ResponseWriter, r *http.Request) {
+	if h.isAdmin(r) {
+		// owner: may also manage tenants.
+		writeJSON(w, http.StatusOK, map[string]any{"admin": true, "owner": h.isOwner(r)})
+		return
 	}
 	writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 }
 
 // requireAdmin guards state-changing admin routes with a valid session cookie
 // and the cross-origin check.
-func (h *adminHandler) requireAdmin(next http.Handler) http.Handler {
+func (h *handler) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h.auth == nil {
+		if h.admin.auth == nil {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 			return
 		}
@@ -83,7 +91,7 @@ func (h *adminHandler) requireAdmin(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "forbidden", "cross-origin request rejected")
 			return
 		}
-		if cookie, err := r.Cookie(adminauth.CookieName); err == nil && h.auth.Valid(cookie.Value, nowFn()) {
+		if h.isAdmin(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -91,13 +99,16 @@ func (h *adminHandler) requireAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// isAdmin reports whether the request carries a valid admin session cookie.
-func (h *adminHandler) isAdmin(r *http.Request) bool {
-	if h == nil || h.auth == nil {
-		return false
-	}
-	cookie, err := r.Cookie(adminauth.CookieName)
-	return err == nil && h.auth.Valid(cookie.Value, nowFn())
+// isOwner reports whether the request carries the site owner's session.
+func (h *handler) isOwner(r *http.Request) bool {
+	return h.admin.auth != nil && h.admin.auth.HasSession(r, nowFn())
+}
+
+// isAdmin reports whether the caller may manage the request's tenant: its own
+// admin, or the site owner.
+func (h *handler) isAdmin(r *http.Request) bool {
+	auth := h.site(r).auth
+	return h.isOwner(r) || (auth != nil && auth.HasSession(r, nowFn()))
 }
 
 // SignedCookie issues a valid session cookie value for the given password

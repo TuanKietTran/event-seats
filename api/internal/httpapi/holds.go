@@ -27,7 +27,7 @@ func (h *handler) createHold(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	hold, err := h.store.CreateSeatHold(r.Context(), eventID, req.Seat)
+	hold, err := h.db(r).CreateSeatHold(r.Context(), eventID, req.Seat)
 	if err != nil {
 		writeStoreError(w, "create seat hold", err)
 		return
@@ -46,7 +46,7 @@ func (h *handler) releaseHold(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "token is required")
 		return
 	}
-	seat, err := h.store.ReleaseSeatHold(r.Context(), token)
+	seat, err := h.db(r).ReleaseSeatHold(r.Context(), token)
 	if err != nil {
 		writeStoreError(w, "release seat hold", err)
 		return

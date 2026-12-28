@@ -81,6 +81,23 @@ admin session cookie.
   attempts per minute per client IP → `429`. `POST /api/admin/logout` expires
   the cookie. `GET /api/admin/session` → `{"admin":true}` or `401`.
 
+### Tenants
+
+One server can host several organizers. Each has its own events, vouchers, saved
+templates and admin password at `/t/<slug>` (admin at `/t/<slug>/admin`). The
+site at the root address is the main tenant.
+
+- The site owner, who signs in with `ADMIN_PASSWORD`, creates, pauses and
+  resets tenants under `/admin/tenants` and may manage every tenant.
+- A tenant's session is valid for that tenant only, and a new password ends it.
+- The API is the same for everyone: `/api/...` for the main site,
+  `/api/t/<slug>/...` for a tenant. An id of another tenant answers 404.
+
+Requests get a store bound to one tenant, and event lookups and locks filter by
+it, so a handler cannot reach across by accident. The demo tenants
+`harbour-hall`, `lantern-cinemas` and `north-studio` have no password until the
+owner sets one.
+
 ## Anonymous cancel links
 
 Attendees who signed up without an account cannot log in, so cancelling is

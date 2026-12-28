@@ -43,11 +43,13 @@ func (s *Store) cancelTx(ctx context.Context, tx pgx.Tx, id int64) (*Registratio
 	}
 
 	// Lock the event first to match Signup/PromoteNext lock ordering.
-	if _, err := LockEvent(ctx, tx, eventID); err != nil {
+	if _, err := s.lockEvent(ctx, tx, eventID); errors.Is(err, ErrEventNotFound) {
+		return nil, false, ErrRegistrationNotFound // another tenant's
+	} else if err != nil {
 		return nil, false, err
 	}
 
-	reg, err := fetchRegistrationForUpdateTx(ctx, tx, id)
+	reg, err := s.fetchRegistrationForUpdateTx(ctx, tx, id)
 	if err != nil {
 		return nil, false, err
 	}
@@ -70,7 +72,7 @@ func (s *Store) cancelTx(ctx context.Context, tx pgx.Tx, id int64) (*Registratio
 	}
 	if tag.RowsAffected() == 0 {
 		// Another transaction changed it first; return current state.
-		cur, err := fetchRegistrationTx(ctx, tx, id)
+		cur, err := s.fetchRegistrationTx(ctx, tx, id)
 		if err != nil {
 			return nil, false, err
 		}

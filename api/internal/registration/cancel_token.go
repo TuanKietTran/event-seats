@@ -42,7 +42,7 @@ func (s *Store) RequestCancelLink(ctx context.Context, id int64, email string, t
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	reg, err := fetchRegistrationForUpdateTx(ctx, tx, id)
+	reg, err := s.fetchRegistrationForUpdateTx(ctx, tx, id)
 	if errors.Is(err, ErrRegistrationNotFound) {
 		return "", "", false, nil
 	}
@@ -99,8 +99,9 @@ func (s *Store) CancelLinkInfo(ctx context.Context, token string) (CancelLinkInf
 		FROM cancel_tokens ct
 		JOIN registrations r ON r.id = ct.registration_id
 		JOIN events e ON e.id = r.event_id
-		WHERE ct.token_hash = $1 AND ct.used_at IS NULL AND ct.expires_at > $2`,
-		hashCancelToken(token), s.nowFn()).Scan(&info.EventTitle, &info.Name, &info.Status)
+		WHERE ct.token_hash = $1 AND ct.used_at IS NULL AND ct.expires_at > $2
+		  AND ($3 = 0 OR e.tenant_id = $3)`,
+		hashCancelToken(token), s.nowFn(), s.tenant).Scan(&info.EventTitle, &info.Name, &info.Status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CancelLinkInfo{}, ErrCancelTokenGone
 	}
@@ -130,6 +131,9 @@ func (s *Store) ConfirmCancelLink(ctx context.Context, token string) (*Registrat
 	}
 
 	reg, _, err := s.cancelTx(ctx, tx, registrationID)
+	if errors.Is(err, ErrRegistrationNotFound) {
+		return nil, ErrCancelTokenGone // a link of another tenant
+	}
 	if err != nil {
 		return nil, err
 	}

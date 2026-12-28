@@ -50,7 +50,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		opts.CancelLinkTTL = time.Hour
 	}
 	h := &handler{
-		store:         store,
+		stores:        store,
 		mail:          opts.Mail,
 		publicBaseURL: strings.TrimRight(opts.PublicBaseURL, "/"),
 		cancelLinkTTL: opts.CancelLinkTTL,
@@ -60,40 +60,56 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		holdLimiter:    newIPLimiter(30, time.Minute),
 		voucherLimiter: newIPLimiter(20, time.Minute),
 	}
-	ah := newAdminHandler(admin)
-	h.admin = ah
+	h.admin = newAdminHandler(admin)
 
-	r.Route("/api", func(api chi.Router) {
-		api.Get("/health", Health(pool, queueStarted))
+	// The same booking API serves the main site and every tenant.
+	booking := func(api chi.Router) {
 		api.Route("/admin", func(adm chi.Router) {
-			adm.Post("/login", ah.loginHandler)
-			adm.Post("/logout", ah.logoutHandler)
-			adm.Get("/session", ah.sessionHandler)
+			adm.Post("/login", h.login)
+			adm.Post("/logout", h.logout)
+			adm.Get("/session", h.session)
 		})
+		api.Get("/tenant", h.getTenant)
 		api.Get("/events", h.listEvents)
-		api.With(ah.requireAdmin).Post("/events", h.createEvent)
-		api.With(ah.requireAdmin).Patch("/events/{eventID}", h.updateEvent)
+		api.With(h.requireAdmin).Post("/events", h.createEvent)
+		api.With(h.requireAdmin).Patch("/events/{eventID}", h.updateEvent)
 		api.Get("/events/{eventID}", h.getEvent)
 		api.Post("/events/{eventID}/holds", h.createHold)
 		api.Post("/events/{eventID}/registrations", h.signup)
 		api.Delete("/holds/{token}", h.releaseHold)
 
 		api.Get("/templates", h.listTemplates)
-		api.With(ah.requireAdmin).Put("/templates/{key}", h.saveTemplate)
-		api.With(ah.requireAdmin).Delete("/templates/{key}", h.deleteTemplate)
+		api.With(h.requireAdmin).Put("/templates/{key}", h.saveTemplate)
+		api.With(h.requireAdmin).Delete("/templates/{key}", h.deleteTemplate)
 
 		api.Post("/events/{eventID}/voucher-quote", h.quoteVoucher)
-		api.With(ah.requireAdmin).Get("/events/{eventID}/voucher-sheet", h.voucherSheet)
-		api.With(ah.requireAdmin).Get("/vouchers", h.listVouchers)
-		api.With(ah.requireAdmin).Post("/vouchers", h.createVoucher)
-		api.With(ah.requireAdmin).Patch("/vouchers/{voucherID}", h.updateVoucher)
+		api.With(h.requireAdmin).Get("/events/{eventID}/voucher-sheet", h.voucherSheet)
+		api.With(h.requireAdmin).Get("/vouchers", h.listVouchers)
+		api.With(h.requireAdmin).Post("/vouchers", h.createVoucher)
+		api.With(h.requireAdmin).Patch("/vouchers/{voucherID}", h.updateVoucher)
 
 		api.Post("/events/{eventID}/cancel-link", h.requestCancelLinkByEvent)
 		api.Get("/registrations/{registrationID}", h.getRegistration)
-		api.With(ah.requireAdmin).Post("/registrations/{registrationID}/cancel", h.cancelRegistration)
+		api.With(h.requireAdmin).Post("/registrations/{registrationID}/cancel", h.cancelRegistration)
 		api.Post("/registrations/{registrationID}/cancel-link", h.requestCancelLink)
 		api.Get("/cancel-link/{token}", h.getCancelLink)
 		api.Post("/cancel-link/{token}/confirm", h.confirmCancelLink)
+	}
+
+	r.Route("/api", func(api chi.Router) {
+		api.Get("/health", Health(pool, queueStarted))
+		api.Group(func(main chi.Router) {
+			main.Use(h.withMainSite)
+			booking(main)
+			// Tenants are managed by the site owner only.
+			main.With(h.requireAdmin).Get("/tenants", h.listTenants)
+			main.With(h.requireAdmin).Post("/tenants", h.createTenant)
+			main.With(h.requireAdmin).Patch("/tenants/{tenantID}", h.updateTenant)
+		})
+		api.Route("/t/{tenant}", func(t chi.Router) {
+			t.Use(h.withTenantSite)
+			booking(t)
+		})
 		api.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "route not found")
 		})
@@ -107,7 +123,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 }
 
 type handler struct {
-	store         *registration.Store
+	// stores hands out the store of a tenant. Requests use db(r).
+	stores        *registration.Store
 	mail          mail.Sender
 	publicBaseURL string
 	cancelLinkTTL time.Duration

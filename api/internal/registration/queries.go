@@ -11,7 +11,7 @@ import (
 // Registration returns a registration by id, including its waitlist position
 // when waitlisted.
 func (s *Store) Registration(ctx context.Context, id int64) (*Registration, error) {
-	reg, err := fetchRegistrationTx(ctx, s.pool, id)
+	reg, err := s.fetchRegistrationTx(ctx, s.pool, id)
 	if err != nil {
 		return nil, err
 	}
@@ -48,12 +48,17 @@ func scanRegistration(row pgx.Row) (*Registration, error) {
 	return &reg, nil
 }
 
-func fetchRegistrationTx(ctx context.Context, q pgxRunner, id int64) (*Registration, error) {
-	return scanRegistration(q.QueryRow(ctx, `SELECT `+registrationColumns+` FROM registrations WHERE id = $1`, id))
+// ownRegistration limits a registration query to the store's tenant, passed as $2.
+const ownRegistration = `($2 = 0 OR EXISTS (SELECT 1 FROM events e WHERE e.id = event_id AND e.tenant_id = $2))`
+
+func (s *Store) fetchRegistrationTx(ctx context.Context, q pgxRunner, id int64) (*Registration, error) {
+	return scanRegistration(q.QueryRow(ctx, `SELECT `+registrationColumns+` FROM registrations
+		WHERE id = $1 AND `+ownRegistration, id, s.tenant))
 }
 
-func fetchRegistrationForUpdateTx(ctx context.Context, tx pgx.Tx, id int64) (*Registration, error) {
-	return scanRegistration(tx.QueryRow(ctx, `SELECT `+registrationColumns+` FROM registrations WHERE id = $1 FOR UPDATE`, id))
+func (s *Store) fetchRegistrationForUpdateTx(ctx context.Context, tx pgx.Tx, id int64) (*Registration, error) {
+	return scanRegistration(tx.QueryRow(ctx, `SELECT `+registrationColumns+` FROM registrations
+		WHERE id = $1 AND `+ownRegistration+` FOR UPDATE`, id, s.tenant))
 }
 
 // waitlistPositionTx counts the people ahead of a waitlisted registration. When

@@ -1,11 +1,16 @@
 import { ApiError, request } from "../shared/http";
 
-export async function checkSession(): Promise<boolean> {
+export interface Session {
+  admin: boolean;
+  /** The site owner, who also manages tenants. */
+  owner: boolean;
+}
+
+export async function checkSession(): Promise<Session | null> {
   try {
-    await request<{ admin: boolean }>("/api/admin/session");
-    return true;
+    return await request<Session>("/api/admin/session");
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) return false;
+    if (err instanceof ApiError && err.status === 401) return null;
     throw err;
   }
 }

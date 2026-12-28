@@ -5,6 +5,7 @@ import { formatShortDate } from "./shared/format";
 import { ApiError } from "./shared/http";
 import OfflineBanner from "./shared/OfflineBanner.vue";
 import { serverUnreachable, startOfflineWatch } from "./shared/offline";
+import { siteName } from "./shared/site";
 import ActionDock from "./features/events/components/ActionDock.vue";
 import EventCreateForm from "./features/events/components/EventCreateForm.vue";
 import EventPicker from "./features/events/components/EventPicker.vue";
@@ -342,7 +343,7 @@ onUnmounted(() => {
   <div class="app-shell">
     <aside class="rail" aria-label="Events">
       <div class="rail-header">
-        <span class="wordmark">event-seats</span>
+        <span class="wordmark">{{ siteName }}</span>
         <button
           v-if="!railCreating"
           type="button"

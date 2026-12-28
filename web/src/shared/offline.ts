@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { siteSlug } from "./site";
 
 // Shared "server unreachable" state. Availability over consistency: when a
 // fetch fails at the network level (or the service worker serves a cached
@@ -38,7 +39,9 @@ export function isNetworkError(err: unknown): boolean {
   return true;
 }
 
-const STORAGE_PREFIX = "event-seats:";
+const STORAGE_PREFIX = siteSlug
+  ? `event-seats:t:${siteSlug}:`
+  : "event-seats:";
 
 interface SavedCopy<T> {
   savedAt: number;

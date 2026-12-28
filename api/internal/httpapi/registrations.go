@@ -33,7 +33,7 @@ func (h *handler) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reg, err := h.store.Book(r.Context(), eventID, registration.BookingRequest{
+	reg, err := h.db(r).Book(r.Context(), eventID, registration.BookingRequest{
 		Name:      req.Name,
 		Email:     req.Email,
 		HoldToken: req.HoldToken,
@@ -59,12 +59,12 @@ func (h *handler) getRegistration(w http.ResponseWriter, r *http.Request) {
 	}
 	var reg *registration.Registration
 	var err error
-	if h.admin.isAdmin(r) {
-		reg, err = h.store.Registration(r.Context(), regID)
+	if h.isAdmin(r) {
+		reg, err = h.db(r).Registration(r.Context(), regID)
 	} else {
 		// Anonymous callers need the token issued at signup; anything else is
 		// a plain 404 so ids cannot be probed.
-		reg, err = h.store.RegistrationWithToken(r.Context(), regID, r.Header.Get("X-Registration-Token"))
+		reg, err = h.db(r).RegistrationWithToken(r.Context(), regID, r.Header.Get("X-Registration-Token"))
 	}
 	if err != nil {
 		if errors.Is(err, registration.ErrRegistrationNotFound) {
@@ -83,7 +83,7 @@ func (h *handler) cancelRegistration(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	reg, _, err := h.store.Cancel(r.Context(), regID)
+	reg, _, err := h.db(r).Cancel(r.Context(), regID)
 	if err != nil {
 		switch {
 		case errors.Is(err, registration.ErrRegistrationNotFound):

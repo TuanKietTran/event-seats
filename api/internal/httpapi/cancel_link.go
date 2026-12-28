@@ -78,21 +78,21 @@ func (h *handler) requestCancelLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	regID, err := strconv.ParseInt(chi.URLParam(r, "registrationID"), 10, 64)
-	if err != nil || regID <= 0 || h.store == nil {
+	if err != nil || regID <= 0 || h.stores == nil {
 		accepted()
 		return
 	}
 	var req cancelLinkRequest
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req)
 
-	token, storedEmail, created, err := h.store.RequestCancelLink(r.Context(), regID, req.Email, h.cancelLinkTTL)
+	token, storedEmail, created, err := h.db(r).RequestCancelLink(r.Context(), regID, req.Email, h.cancelLinkTTL)
 	if err != nil {
 		slog.Error("request cancel link", "registration_id", regID, "error", err)
 		accepted()
 		return
 	}
 	if created {
-		link := h.publicBaseURL + "/cancel?token=" + url.QueryEscape(token)
+		link := h.publicBaseURL + h.site(r).base + "/cancel?token=" + url.QueryEscape(token)
 		text := "Use this link to cancel your seat:\n\n" + link +
 			"\n\nThe link works once and expires soon. If you did not ask for it, ignore this email.\n"
 		if err := h.mail.Send(r.Context(), storedEmail, "Cancel your seat", text); err != nil && !errors.Is(err, mail.ErrDisabled) {
@@ -105,7 +105,7 @@ func (h *handler) requestCancelLink(w http.ResponseWriter, r *http.Request) {
 // getCancelLink is prefetch-safe: it reports the registration without
 // consuming the token.
 func (h *handler) getCancelLink(w http.ResponseWriter, r *http.Request) {
-	info, err := h.store.CancelLinkInfo(r.Context(), chi.URLParam(r, "token"))
+	info, err := h.db(r).CancelLinkInfo(r.Context(), chi.URLParam(r, "token"))
 	if errors.Is(err, registration.ErrCancelTokenGone) {
 		writeError(w, http.StatusGone, "gone", "cancel link is no longer valid")
 		return
@@ -119,7 +119,7 @@ func (h *handler) getCancelLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) confirmCancelLink(w http.ResponseWriter, r *http.Request) {
-	reg, err := h.store.ConfirmCancelLink(r.Context(), chi.URLParam(r, "token"))
+	reg, err := h.db(r).ConfirmCancelLink(r.Context(), chi.URLParam(r, "token"))
 	if errors.Is(err, registration.ErrCancelTokenGone) {
 		writeError(w, http.StatusGone, "gone", "cancel link is no longer valid")
 		return
@@ -148,21 +148,21 @@ func (h *handler) requestCancelLinkByEvent(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	eventID, err := strconv.ParseInt(chi.URLParam(r, "eventID"), 10, 64)
-	if err != nil || eventID <= 0 || h.store == nil {
+	if err != nil || eventID <= 0 || h.stores == nil {
 		accepted()
 		return
 	}
 	var req cancelLinkRequest
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req)
 
-	token, storedEmail, created, err := h.store.RequestCancelLinkByEmail(r.Context(), eventID, req.Email, h.cancelLinkTTL)
+	token, storedEmail, created, err := h.db(r).RequestCancelLinkByEmail(r.Context(), eventID, req.Email, h.cancelLinkTTL)
 	if err != nil {
 		slog.Error("request cancel link by event", "event_id", eventID, "error", err)
 		accepted()
 		return
 	}
 	if created {
-		link := h.publicBaseURL + "/cancel?token=" + url.QueryEscape(token)
+		link := h.publicBaseURL + h.site(r).base + "/cancel?token=" + url.QueryEscape(token)
 		text := "Use this link to cancel your seat:\n\n" + link +
 			"\n\nThe link works once and expires soon. If you did not ask for it, ignore this email.\n"
 		if err := h.mail.Send(r.Context(), storedEmail, "Cancel your seat", text); err != nil && !errors.Is(err, mail.ErrDisabled) {

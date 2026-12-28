@@ -1,14 +1,16 @@
 import { readonly, ref } from "vue";
+import { toAddress, toAppPath } from "../shared/site";
 
-const currentPath = ref(window.location.pathname);
+// App paths: the tenant prefix is only in the address bar.
+const currentPath = ref(toAppPath(window.location.pathname));
 
 window.addEventListener("popstate", () => {
-  currentPath.value = window.location.pathname;
+  currentPath.value = toAppPath(window.location.pathname);
 });
 
 export function navigate(path: string): void {
   if (path === currentPath.value) return;
-  window.history.pushState(null, "", path);
+  window.history.pushState(null, "", toAddress(path));
   currentPath.value = path;
 }
 

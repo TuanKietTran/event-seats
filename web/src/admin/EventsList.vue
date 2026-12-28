@@ -10,12 +10,14 @@ import Segment from "./components/Segment.vue";
 const props = defineProps<{
   events: EventSummary[];
   loadError: boolean;
+  managesTenants: boolean;
 }>();
 
 const emit = defineEmits<{
   select: [event: EventSummary];
   newEvent: [];
   logout: [];
+  tenants: [];
 }>();
 
 const segment = ref(0);
@@ -32,9 +34,19 @@ const visibleEvents = computed(() =>
     <header class="adm-page-header">
       <div class="adm-page-header-row">
         <span class="adm-meta">Admin</span>
-        <button type="button" class="adm-btn-quiet" @click="emit('logout')">
-          Log out
-        </button>
+        <span class="adm-row-actions">
+          <button
+            v-if="managesTenants"
+            type="button"
+            class="adm-btn-quiet"
+            @click="emit('tenants')"
+          >
+            Tenants
+          </button>
+          <button type="button" class="adm-btn-quiet" @click="emit('logout')">
+            Log out
+          </button>
+        </span>
       </div>
       <h1 class="adm-display-title">Events</h1>
     </header>

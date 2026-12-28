@@ -11,6 +11,29 @@ import (
 	"time"
 )
 
+// send makes a request, with a session if cookie is set, checks the status and
+// decodes the answer. Anything but JSON comes back as "text".
+func send(t *testing.T, h http.Handler, cookie *http.Cookie, method, target, body string, wantStatus int) map[string]any {
+	t.Helper()
+	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	if cookie != nil {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != wantStatus {
+		t.Fatalf("%s %s = %d %s, want %d", method, target, w.Code, w.Body, wantStatus)
+	}
+	if !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		return map[string]any{"text": w.Body.String()}
+	}
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // TestBookingEngineOverHTTP walks one cinema booking through the API: template,
 // event, voucher, hold, quote, checkout, sheet.
 func TestBookingEngineOverHTTP(t *testing.T) {
@@ -19,24 +42,10 @@ func TestBookingEngineOverHTTP(t *testing.T) {
 
 	call := func(admin bool, method, target, body string, wantStatus int) map[string]any {
 		t.Helper()
-		r := httptest.NewRequest(method, target, strings.NewReader(body))
 		if admin {
-			r.AddCookie(cookie)
+			return send(t, h, cookie, method, target, body, wantStatus)
 		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != wantStatus {
-			t.Fatalf("%s %s = %d %s, want %d", method, target, w.Code, w.Body, wantStatus)
-		}
-		var out map[string]any
-		if strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
-			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-				t.Fatal(err)
-			}
-		} else {
-			out = map[string]any{"text": w.Body.String()}
-		}
-		return out
+		return send(t, h, nil, method, target, body, wantStatus)
 	}
 
 	if n := len(call(false, http.MethodGet, "/api/templates", "", 200)["templates"].([]any)); n < 4 {

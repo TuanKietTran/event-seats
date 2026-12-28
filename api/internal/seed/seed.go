@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/TuanKietTran/event-seats/api/internal/registration"
 )
 
@@ -153,7 +151,7 @@ func Run(ctx context.Context, store *registration.Store, events []Event, now tim
 	}()
 
 	for _, ev := range events {
-		exists, err := titleExists(ctx, store.Pool(), ev.Title)
+		exists, err := store.HasEvent(ctx, ev.Title)
 		if err != nil {
 			return res, err
 		}
@@ -220,10 +218,4 @@ func createOptions(ev Event, now, startsAt time.Time) registration.CreateOptions
 		opts.AisleAfter = &aisleAfter
 	}
 	return opts
-}
-
-func titleExists(ctx context.Context, pool *pgxpool.Pool, title string) (bool, error) {
-	var exists bool
-	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE title = $1)`, title).Scan(&exists)
-	return exists, err
 }

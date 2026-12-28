@@ -1,4 +1,5 @@
 import { markReachable, markUnreachable } from "./offline";
+import { apiAddress, toAppPath } from "./site";
 
 export class ApiError extends Error {
   status: number;
@@ -19,14 +20,14 @@ function isAdminWrite(url: string, init?: RequestInit): boolean {
   const method = (init?.method ?? "GET").toUpperCase();
   if (method === "GET" || method === "HEAD") return false;
   if (!url.startsWith("/api/") || url.startsWith("/api/admin/")) return false;
-  const path = window.location.pathname;
+  const path = toAppPath(window.location.pathname);
   return path === "/admin" || path.startsWith("/admin/");
 }
 
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(apiAddress(url), {
       headers: {
         "Content-Type": "application/json",
         ...(init?.headers ?? {}),

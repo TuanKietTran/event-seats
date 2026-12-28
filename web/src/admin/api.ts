@@ -1,5 +1,6 @@
 import type { EventSummary, EventTemplate } from "../features/events/types";
 import { request } from "../shared/http";
+import { apiAddress } from "../shared/site";
 
 export interface Voucher {
   id: number;
@@ -49,7 +50,46 @@ export function saveTemplate(
   );
 }
 
-export function voucherSheetUrl(eventId: number): string {
+export interface Tenant {
+  id: number;
+  slug: string;
+  name: string;
+  active: boolean;
+  has_password: boolean;
+  events: number;
+}
+
+export async function listTenants(): Promise<Tenant[]> {
+  return (await request<{ tenants: Tenant[] }>("/api/tenants")).tenants;
+}
+
+export function createTenant(tenant: {
+  name: string;
+  slug: string;
+  password: string;
+}): Promise<Tenant> {
+  return request<Tenant>("/api/tenants", {
+    method: "POST",
+    body: JSON.stringify(tenant),
+  });
+}
+
+export function updateTenant(
+  id: number,
+  patch: { name?: string; active?: boolean; password?: string },
+): Promise<Tenant> {
+  return request<Tenant>(`/api/tenants/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+/** For a download link, which does not go through request(). */
+export function voucherSheetCsv(eventId: number): string {
+  return apiAddress(`${voucherSheetUrl(eventId)}?format=csv`);
+}
+
+function voucherSheetUrl(eventId: number): string {
   return `/api/events/${eventId}/voucher-sheet`;
 }
 

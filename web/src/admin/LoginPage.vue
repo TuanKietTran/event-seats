@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { ApiError } from "../shared/http";
 import OfflineBanner from "../shared/OfflineBanner.vue";
 import { isNetworkError, serverUnreachable } from "../shared/offline";
+import { siteName } from "../shared/site";
 import { login } from "./auth";
 
 const emit = defineEmits<{
@@ -44,7 +45,7 @@ async function submit(): Promise<void> {
   <main class="adm-login">
     <OfflineBanner variant="admin" />
     <header class="adm-page-header">
-      <span class="adm-meta">event-seats · Admin</span>
+      <span class="adm-meta">{{ siteName }} · Admin</span>
       <h1 class="adm-display-title">Sign in</h1>
     </header>
 

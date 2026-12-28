@@ -8,7 +8,7 @@ import {
   createVoucher,
   fetchVoucherSheet,
   setVoucherActive,
-  voucherSheetUrl,
+  voucherSheetCsv,
   type Voucher,
   type VoucherSheet,
 } from "./api";
@@ -153,7 +153,7 @@ function usage(v: VoucherSheet["vouchers"][number]): string {
             </span>
           </li>
         </ul>
-        <a class="adm-btn-quiet" :href="`${voucherSheetUrl(event.id)}?format=csv`" download>
+        <a class="adm-btn-quiet" :href="voucherSheetCsv(event.id)" download>
           Download sheet (CSV)
         </a>
       </template>

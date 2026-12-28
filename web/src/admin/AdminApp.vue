@@ -11,6 +11,7 @@ import {
   serverUnreachable,
   startOfflineWatch,
 } from "../shared/offline";
+import { siteName, siteSlug } from "../shared/site";
 import { checkSession, logout } from "./auth";
 import LoginPage from "./LoginPage.vue";
 import type { EventSummary } from "../features/events/types";
@@ -20,10 +21,12 @@ import AdminEventRow from "./components/AdminEventRow.vue";
 import EventsList from "./EventsList.vue";
 import EventPage from "./EventPage.vue";
 import NewEventPage from "./NewEventPage.vue";
+import TenantsPage from "./TenantsPage.vue";
 import "./admin.css";
 
 const events = ref<EventSummary[]>([]);
 const loadError = ref(false);
+const managesTenants = ref(false);
 const authState = ref<"checking" | "login" | "ready" | "error">("checking");
 
 async function loadEvents(): Promise<void> {
@@ -58,7 +61,9 @@ async function init(silent = false): Promise<void> {
     authState.value = "checking";
   }
   try {
-    if (await checkSession()) {
+    const session = await checkSession();
+    if (session) {
+      managesTenants.value = session.owner && siteSlug === "";
       authState.value = "ready";
       await loadEvents();
     } else {
@@ -87,6 +92,7 @@ function retryOffline(): void {
 }
 
 async function onLoggedIn(): Promise<void> {
+  managesTenants.value = siteSlug === ""; // only the owner signs in there
   authState.value = "ready";
   await loadEvents();
 }
@@ -126,6 +132,7 @@ const route = computed(() => {
   const path = routePath.value;
   const match = /^\/admin\/events\/(\d+)\/?$/.exec(path);
   if (match) return { name: "event" as const, id: Number(match[1]) };
+  if (path === "/admin/tenants") return { name: "tenants" as const };
   if (path === "/admin/new") return { name: "new" as const };
   return { name: "list" as const };
 });
@@ -162,7 +169,7 @@ function openEvent(event: EventSummary): void {
   <div v-else class="adm-shell">
     <aside class="adm-rail" aria-label="Events">
       <div class="adm-rail-header">
-        <span class="adm-wordmark">event-seats</span>
+        <span class="adm-wordmark">{{ siteName }}</span>
         <span class="adm-meta">Admin</span>
       </div>
       <p v-if="loadError && !serverUnreachable" class="adm-empty-line">
@@ -188,6 +195,14 @@ function openEvent(event: EventSummary): void {
       <p v-if="serverUnreachable" class="adm-paused-note">
         Paused while the server is unreachable.
       </p>
+      <button
+        v-if="managesTenants"
+        type="button"
+        class="adm-btn-quiet"
+        @click="navigate('/admin/tenants')"
+      >
+        Tenants
+      </button>
       <button type="button" class="adm-btn-quiet adm-rail-logout" @click="onLogout">
         Log out
       </button>
@@ -206,14 +221,17 @@ function openEvent(event: EventSummary): void {
         v-else-if="route.name === 'new'"
         @created="loadEvents"
       />
+      <TenantsPage v-else-if="route.name === 'tenants' && managesTenants" />
       <template v-else>
         <EventsList
           v-if="!isDesktop"
+          :manages-tenants="managesTenants"
           :events="orderedEvents"
           :load-error="loadError && !serverUnreachable"
           @select="openEvent"
           @new-event="navigate('/admin/new')"
           @logout="onLogout"
+          @tenants="navigate('/admin/tenants')"
         />
         <p v-else class="adm-empty-line adm-desktop-hint">
           Select an event to manage it.

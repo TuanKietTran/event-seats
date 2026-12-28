@@ -138,7 +138,11 @@ func validateVoucher(v Voucher) (Voucher, error) {
 
 // CreateVoucher stores a new voucher.
 func (s *Store) CreateVoucher(ctx context.Context, v Voucher) (Voucher, error) {
-	v, err := validateVoucher(v)
+	tenant, err := s.owner()
+	if err != nil {
+		return Voucher{}, err
+	}
+	v, err = validateVoucher(v)
 	if err != nil {
 		return Voucher{}, err
 	}
@@ -146,10 +150,10 @@ func (s *Store) CreateVoucher(ctx context.Context, v Voucher) (Voucher, error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
 			INSERT INTO vouchers (code, label, kind, value, currency, max_uses, max_per_person,
-			                      valid_from, valid_until, all_events, series)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+			                      valid_from, valid_until, all_events, series, tenant_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
 			v.Code, v.Label, v.Kind, v.Value, v.Currency, v.MaxUses, v.MaxPerPerson,
-			v.ValidFrom, v.ValidUntil, v.AllEvents, v.Series).Scan(&id)
+			v.ValidFrom, v.ValidUntil, v.AllEvents, v.Series, tenant).Scan(&id)
 		if isUniqueViolation(err) {
 			return ErrVoucherCodeTaken
 		}
@@ -174,8 +178,8 @@ func (s *Store) UpdateVoucher(ctx context.Context, id int64, p VoucherPatch) (Vo
 			UPDATE vouchers SET active = COALESCE($2, active),
 			       max_uses    = CASE WHEN $3 THEN $4 ELSE max_uses END,
 			       valid_until = CASE WHEN $5 THEN $6 ELSE valid_until END
-			WHERE id = $1`,
-			id, p.Active, p.MaxUses.Set, p.MaxUses.Value, p.ValidUntil.Set, p.ValidUntil.Value)
+			WHERE id = $1 AND ($7 = 0 OR tenant_id = $7)`,
+			id, p.Active, p.MaxUses.Set, p.MaxUses.Value, p.ValidUntil.Set, p.ValidUntil.Value, s.tenant)
 		if err != nil {
 			return err
 		}
@@ -200,10 +204,17 @@ func setVoucherEventsTx(ctx context.Context, tx pgx.Tx, id int64, eventIDs []int
 	if len(eventIDs) == 0 {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `
-		INSERT INTO voucher_events (voucher_id, event_id)
-		SELECT DISTINCT $1::bigint, unnest($2::bigint[])`, id, eventIDs)
-	if isForeignKeyViolation(err) {
+	// Only events of the voucher's own tenant count as existing.
+	var missing bool
+	err := tx.QueryRow(ctx, `
+		WITH ok AS (
+			SELECT e.id FROM events e JOIN vouchers v ON v.id = $1 AND v.tenant_id = e.tenant_id
+			WHERE e.id = ANY($2::bigint[])
+		), added AS (
+			INSERT INTO voucher_events (voucher_id, event_id) SELECT $1, id FROM ok
+		)
+		SELECT EXISTS (SELECT unnest($2::bigint[]) EXCEPT SELECT id FROM ok)`, id, eventIDs).Scan(&missing)
+	if err == nil && missing {
 		return fmt.Errorf("%w: event_ids names an event that does not exist", ErrInvalidInput)
 	}
 	return err
@@ -211,7 +222,8 @@ func setVoucherEventsTx(ctx context.Context, tx pgx.Tx, id int64, eventIDs []int
 
 // Vouchers lists all vouchers, newest first.
 func (s *Store) Vouchers(ctx context.Context) ([]Voucher, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+voucherColumns+` FROM vouchers v ORDER BY v.id DESC`)
+	rows, err := s.pool.Query(ctx, `SELECT `+voucherColumns+` FROM vouchers v
+		WHERE $1 = 0 OR v.tenant_id = $1 ORDER BY v.id DESC`, s.tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -226,8 +238,9 @@ func (s *Store) voucher(ctx context.Context, id int64) (Voucher, error) {
 	return pgx.CollectExactlyOneRow(rows, scanVoucher)
 }
 
-// worksFor is the SQL condition that voucher v covers the event with id $1.
-const worksFor = `(v.all_events
+// worksFor is the SQL condition that voucher v covers the event with id $1. A
+// voucher never works outside its own tenant.
+const worksFor = `v.tenant_id = (SELECT tenant_id FROM events WHERE id = $1) AND (v.all_events
 	OR (v.series <> '' AND lower(v.series) = (SELECT lower(series) FROM events WHERE id = $1))
 	OR EXISTS (SELECT 1 FROM voucher_events ve WHERE ve.voucher_id = v.id AND ve.event_id = $1))`
 
@@ -247,7 +260,10 @@ func checkVoucher(ctx context.Context, q voucherQuerier, ev Event, code, email s
 	if lock {
 		// Lock first and count after: the count must see every use that was
 		// committed while this transaction waited for the lock.
-		if _, err := q.Exec(ctx, `SELECT 1 FROM vouchers WHERE lower(code) = lower($1) FOR UPDATE`, code); err != nil {
+		if _, err := q.Exec(ctx, `
+			SELECT 1 FROM vouchers
+			WHERE lower(code) = lower($1) AND tenant_id = (SELECT tenant_id FROM events WHERE id = $2)
+			FOR UPDATE`, code, ev.ID); err != nil {
 			return Voucher{}, 0, err
 		}
 	}
@@ -306,7 +322,7 @@ type Quote struct {
 
 // QuoteVoucher prices one booking without using the voucher up.
 func (s *Store) QuoteVoucher(ctx context.Context, eventID int64, code string) (Quote, error) {
-	ev, err := fetchEvent(ctx, s.pool, eventID)
+	ev, err := s.FetchEvent(ctx, eventID)
 	if err != nil {
 		return Quote{}, err
 	}
@@ -371,7 +387,7 @@ type VoucherSheet struct {
 // VoucherSheet builds the sheet of an event. A voucher that was used there
 // stays on it even after it stops covering the event.
 func (s *Store) VoucherSheet(ctx context.Context, eventID int64) (VoucherSheet, error) {
-	ev, err := fetchEvent(ctx, s.pool, eventID)
+	ev, err := s.FetchEvent(ctx, eventID)
 	if err != nil {
 		return VoucherSheet{}, err
 	}
@@ -394,7 +410,7 @@ func (s *Store) VoucherSheet(ctx context.Context, eventID int64) (VoucherSheet, 
 
 	rows, err = s.pool.Query(ctx, `
 		SELECT `+voucherColumns+` FROM vouchers v
-		WHERE `+worksFor+` OR EXISTS (
+		WHERE (`+worksFor+`) OR EXISTS (
 			SELECT 1 FROM voucher_redemptions vr JOIN registrations r ON r.id = vr.registration_id
 			WHERE vr.voucher_id = v.id AND r.event_id = $1)
 		ORDER BY v.code`, eventID)

@@ -9,7 +9,7 @@ import (
 )
 
 func (h *handler) listTemplates(w http.ResponseWriter, r *http.Request) {
-	templates, err := h.store.Templates(r.Context())
+	templates, err := h.db(r).Templates(r.Context())
 	if err != nil {
 		writeStoreError(w, "list templates", err)
 		return
@@ -24,7 +24,7 @@ func (h *handler) saveTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.Key = chi.URLParam(r, "key")
-	saved, err := h.store.SaveTemplate(r.Context(), t)
+	saved, err := h.db(r).SaveTemplate(r.Context(), t)
 	if err != nil {
 		writeStoreError(w, "save template", err)
 		return
@@ -33,7 +33,7 @@ func (h *handler) saveTemplate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) deleteTemplate(w http.ResponseWriter, r *http.Request) {
-	if err := h.store.DeleteTemplate(r.Context(), chi.URLParam(r, "key")); err != nil {
+	if err := h.db(r).DeleteTemplate(r.Context(), chi.URLParam(r, "key")); err != nil {
 		writeStoreError(w, "delete template", err)
 		return
 	}

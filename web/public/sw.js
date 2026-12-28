@@ -26,11 +26,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Only the public events reads are cached. Admin, registration and
+// Only the public tenant and events reads are cached. Admin, registration and
 // cancel-link traffic carries personal data and is never cached; neither
 // is any write.
 function isCacheableApi(url) {
-  return /^\/api\/events(\/\d+)?$/.test(url.pathname);
+  return /^\/api\/(t\/[a-z0-9-]+\/)?(tenant|events(\/\d+)?)$/.test(url.pathname);
 }
 
 async function withCachedMark(response) {

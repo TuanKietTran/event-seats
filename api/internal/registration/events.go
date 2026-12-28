@@ -38,7 +38,8 @@ func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
 			       COUNT(*) FILTER (WHERE status = 'waitlisted') AS waitlisted
 			FROM registrations GROUP BY event_id
 		) c ON c.event_id = events.id
-		ORDER BY starts_at ASC, id ASC`)
+		WHERE $1 = 0 OR tenant_id = $1
+		ORDER BY starts_at ASC, id ASC`, s.tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +64,10 @@ func (s *Store) ListEvents(ctx context.Context) ([]EventSummary, error) {
 // CreateEvent inserts a new event and returns its summary. opts carries the
 // optional kind and seat layout fields.
 func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Time, capacity int, opts CreateOptions) (EventSummary, error) {
+	tenant, err := s.owner()
+	if err != nil {
+		return EventSummary{}, err
+	}
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return EventSummary{}, fmt.Errorf("%w: title is required", ErrInvalidInput)
@@ -117,12 +122,12 @@ func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Tim
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO events (title, starts_at, capacity, kind, seats_per_row, row_labels, aisle_after,
 		                    flow_steps, template, rules, series, venue, price_minor, currency,
-		                    booking_opens_at, booking_closes_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		                    booking_opens_at, booking_closes_at, tenant_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING `+eventColumns,
 		ev.Title, ev.StartsAt, ev.Capacity, ev.Kind, ev.SeatsPerRow, ev.RowLabels, ev.AisleAfter,
 		flowStepsParam(ev.FlowSteps), ev.Template, ev.Rules, ev.Series, ev.Venue, ev.PriceMinor, ev.Currency,
-		ev.BookingOpensAt, ev.BookingClosesAt,
+		ev.BookingOpensAt, ev.BookingClosesAt, tenant,
 	).Scan(eventFields(&ev)...)
 	if err != nil {
 		return EventSummary{}, err
@@ -158,7 +163,7 @@ func (ev *Event) normalize() error {
 
 // EventDetail returns an event summary together with its registrations.
 func (s *Store) EventDetail(ctx context.Context, id int64) (EventSummary, []Registration, error) {
-	ev, err := fetchEvent(ctx, s.pool, id)
+	ev, err := s.FetchEvent(ctx, id)
 	if err != nil {
 		return EventSummary{}, nil, err
 	}
@@ -210,20 +215,26 @@ func (s *Store) EventDetail(ctx context.Context, id int64) (EventSummary, []Regi
 	return summary, regs, nil
 }
 
+// HasEvent reports whether the tenant has an event with exactly this title.
+func (s *Store) HasEvent(ctx context.Context, title string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE title = $1 AND `+ownEvent+`)`, title, s.tenant).Scan(&ok)
+	return ok, err
+}
+
+// ownEvent limits an event query to the store's tenant, passed as $2.
+const ownEvent = `($2 = 0 OR tenant_id = $2)`
+
 // FetchEvent returns an event without locking it.
 func (s *Store) FetchEvent(ctx context.Context, id int64) (Event, error) {
-	return fetchEvent(ctx, s.pool, id)
+	return scanEvent(s.pool.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1 AND `+ownEvent, id, s.tenant))
 }
 
-// LockEvent returns the event row, locked for the rest of tx. Every booking
+// lockEvent returns the event row, locked for the rest of tx. Every booking
 // decision takes this lock first. NO KEY keeps it from blocking inserts that
 // only reference the event.
-func LockEvent(ctx context.Context, tx pgx.Tx, id int64) (Event, error) {
-	return scanEvent(tx.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1 FOR NO KEY UPDATE`, id))
-}
-
-func fetchEvent(ctx context.Context, q pgxRunner, id int64) (Event, error) {
-	return scanEvent(q.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1`, id))
+func (s *Store) lockEvent(ctx context.Context, tx pgx.Tx, id int64) (Event, error) {
+	return scanEvent(tx.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1 AND `+ownEvent+` FOR NO KEY UPDATE`, id, s.tenant))
 }
 
 func scanEvent(row pgx.Row) (Event, error) {

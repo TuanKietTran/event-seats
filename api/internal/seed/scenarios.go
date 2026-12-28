@@ -3,6 +3,7 @@ package seed
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/TuanKietTran/event-seats/api/internal/registration"
@@ -37,76 +38,132 @@ func Scenarios() []Event {
 	}, programme()...)
 }
 
-// programme is a season of events in every template: tours, films at several
-// branches with waitlists per seat, sales with a booking window, workshops.
+// programme is a season of events in every template on the main site.
 func programme() []Event {
-	var out []Event
-	add := func(e Event) { out = append(out, e) }
+	out := tours([]string{"Hanoi", "Da Nang", "Hue", "Can Tho"},
+		tour{"Low Tide Orchestra", 780_000}, tour{"Neon Rice Fields", 520_000}, tour{"The Borrowed Violins", 940_000})
+	out = append(out, films([]string{"Old Quarter", "West Lake", "Riverside"},
+		"Midnight Ferry", "A Small Museum of Rain", "Grandmother Plays Chess")...)
+	out = append(out, sales("Studio 4",
+		sale{"Sneaker Release: Dust Pink", 30, 30}, sale{"Chef's Table for Twelve", 12, 12},
+		sale{"Rare Book Morning", 40, 23}, sale{"Rooftop Star Count", 35, 31}, sale{"Ceramics Seconds Sale", 45, 9})...)
+	out = append(out, workshops("Workshop Hall",
+		"Bookbinding for Beginners", "Repair Cafe", "Night Photography Walk", "Letterpress Afternoon")...)
+	return append(out, past("Low Tide Orchestra in Hai Phong", "The Borrowed Violins in Da Lat")...)
+}
 
-	for i, tour := range []struct {
-		name  string
-		price int64
-	}{{"Low Tide Orchestra", 780_000}, {"Neon Rice Fields", 520_000}, {"The Borrowed Violins", 940_000}} {
-		for j, city := range []string{"Hanoi", "Da Nang", "Hue", "Can Tho"} {
-			// The first city is sold out with people waiting.
+type tour struct {
+	name  string
+	price int64
+}
+
+// tours plays each tour in each city. The first city is sold out with people
+// waiting.
+func tours(cities []string, list ...tour) []Event {
+	var out []Event
+	for i, t := range list {
+		for j, city := range cities {
 			capacity, people := 60, 18+7*i+5*j
 			if j == 0 {
 				capacity, people = 40, 46
 			}
-			add(Event{
-				Title: tour.name + " in " + city, StartsInDays: 9 + 6*i + 3*j, Hour: 13, Capacity: capacity,
-				Template: "concert", Series: tour.name, Venue: city, PriceMinor: tour.price,
+			out = append(out, Event{
+				Title: t.name + " in " + city, StartsInDays: 9 + 6*i + 3*j, Hour: 13, Capacity: capacity,
+				Template: "concert", Series: t.name, Venue: city, PriceMinor: t.price,
 				People: crowd(5*i+11*j, people), Voucher: "ENCORE20",
 			})
 		}
 	}
+	return out
+}
 
-	for i, film := range []string{"Midnight Ferry", "A Small Museum of Rain", "Grandmother Plays Chess"} {
-		for j, branch := range []string{"Old Quarter", "West Lake", "Riverside"} {
-			for k, show := range []struct {
-				name string
-				hour int
-			}{{"matinee", 7}, {"evening", 12}} {
+// films shows each film at each branch, afternoon and evening. In the evening
+// some people wait for one seat and want no other.
+func films(branches []string, titles ...string) []Event {
+	var out []Event
+	for i, film := range titles {
+		for j, branch := range branches {
+			for k, show := range []string{"matinee", "evening"} {
 				e := Event{
-					Title:        film + ", " + branch + " " + show.name,
-					StartsInDays: 3 + 2*i + j, Hour: show.hour, Minute: 30, Capacity: 48,
+					Title:        film + ", " + branch + " " + show,
+					StartsInDays: 3 + 2*i + j, Hour: 7 + 5*k, Minute: 30, Capacity: 48,
 					Template: "cinema", Series: film, Venue: branch, PriceMinor: 85_000 + 15_000*int64(k),
 					People: crowd(7*i+3*j+k, 12+4*i+3*j+6*k), Voucher: "MATINEE10", Snacks: true,
 				}
 				if k == 1 {
-					// People who want one seat and nothing else.
 					e.WaitFor = []string{"A6", "A6", "A7", "B1"}[:2+j%3]
 				}
-				add(e)
+				out = append(out, e)
 			}
 		}
 	}
+	return out
+}
 
-	for i, sale := range []struct {
-		title    string
-		capacity int
-		people   int
-	}{
-		{"Sneaker Release: Dust Pink", 30, 30}, {"Chef's Table for Twelve", 12, 12},
-		{"Rare Book Morning", 40, 23}, {"Rooftop Star Count", 35, 31}, {"Ceramics Seconds Sale", 45, 9},
-	} {
-		add(Event{
-			Title: sale.title, StartsInDays: 5 + 3*i, Hour: 11, Capacity: sale.capacity,
-			Template: "limited", Venue: "Studio 4", PriceMinor: 40_000 * int64(i+1), ClosesHoursBefore: 12,
-			People: crowd(9*i, sale.people), Voucher: "ENCORE20",
+type sale struct {
+	title    string
+	capacity int
+	people   int
+}
+
+// sales are limited events: a booking window and one place per person.
+func sales(venue string, list ...sale) []Event {
+	var out []Event
+	for i, s := range list {
+		out = append(out, Event{
+			Title: s.title, StartsInDays: 5 + 3*i, Hour: 11, Capacity: s.capacity,
+			Template: "limited", Venue: venue, PriceMinor: 40_000 * int64(i+1), ClosesHoursBefore: 12,
+			People: crowd(9*i, s.people), Voucher: "ENCORE20",
 		})
 	}
+	return out
+}
 
-	for i, title := range []string{"Bookbinding for Beginners", "Repair Cafe", "Night Photography Walk", "Letterpress Afternoon"} {
-		add(Event{Title: title, StartsInDays: 4 + 4*i, Hour: 6, Capacity: 16, People: crowd(13*i, 10+3*i), Venue: "Workshop Hall"})
+func workshops(venue string, titles ...string) []Event {
+	var out []Event
+	for i, title := range titles {
+		out = append(out, Event{
+			Title: title, StartsInDays: 4 + 4*i, Hour: 6, Capacity: 16, People: crowd(13*i, 10+3*i), Venue: venue,
+		})
 	}
-	for i, title := range []string{"Low Tide Orchestra in Hai Phong", "The Borrowed Violins in Da Lat"} {
-		add(Event{
+	return out
+}
+
+// past are concerts that are over.
+func past(titles ...string) []Event {
+	var out []Event
+	for i, title := range titles {
+		out = append(out, Event{
 			Title: title, StartsInDays: -8 - 9*i, Hour: 13, Capacity: 50, Template: "concert",
 			PriceMinor: 700_000, People: crowd(17*i, 44), Voucher: "ENCORE20",
 		})
 	}
 	return out
+}
+
+// Tenant is a demo tenant with its own programme.
+type Tenant struct {
+	Slug, Name string
+	Events     []Event
+}
+
+// Tenants returns the demo tenants. They have no password, so only the site
+// owner can manage them until one is set.
+func Tenants() []Tenant {
+	return []Tenant{
+		{"harbour-hall", "Harbour Hall", append(
+			tours([]string{"Main Hall", "Dockside Stage", "Garden Terrace"},
+				tour{"Copper Choir", 690_000}, tour{"Slow Weather", 450_000},
+				tour{"Percussion for Nine Buckets", 380_000}, tour{"The Night Ferry Band", 820_000}),
+			past("Copper Choir: Opening Night", "Harbour Hall Open Day Concert")...)},
+		{"lantern-cinemas", "Lantern Cinemas", films([]string{"Lantern Central", "Lantern Riverside", "Lantern Hillside"},
+			"The Cartographer's Dog", "Eleven Umbrellas", "Last Bus to Sapa", "Midnight Ferry")},
+		{"north-studio", "North Studio", append(
+			sales("North Studio", sale{"Glaze Seconds Sale", 40, 33}, sale{"Indigo Dye Day", 14, 14},
+				sale{"Print Fair Early Entry", 45, 28}, sale{"Supper Club: Smoke and Citrus", 18, 17}),
+			workshops("North Studio", "Wheel Throwing, First Steps", "Risograph in an Afternoon",
+				"Basket Weaving", "Zine Night", "Natural Inks")...)},
+	}
 }
 
 // Vouchers returns the demo codes: one for the film at every branch, and one
@@ -131,11 +188,36 @@ func RunVouchers(ctx context.Context, store *registration.Store, vouchers []regi
 	return nil
 }
 
-// Load brings in the whole demo data set. Running it again only adds what is
-// missing.
+// Load brings in the whole demo data set, tenants included. Running it again
+// only adds what is missing.
 func Load(ctx context.Context, store *registration.Store, now time.Time) (Result, error) {
+	res, err := load(ctx, store, Demo(), now)
+	if err != nil {
+		return res, err
+	}
+	for _, t := range Tenants() {
+		tenant, err := store.CreateTenant(ctx, registration.NewTenant{Slug: t.Slug, Name: t.Name})
+		if errors.Is(err, registration.ErrTenantSlugTaken) {
+			tenant, err = store.TenantBySlug(ctx, t.Slug)
+		}
+		if errors.Is(err, registration.ErrTenantNotFound) {
+			continue // paused by the owner
+		}
+		if err != nil {
+			return res, err
+		}
+		more, err := load(ctx, store.For(tenant.ID), t.Events, now)
+		res.Created, res.Skipped = append(res.Created, more.Created...), append(res.Skipped, more.Skipped...)
+		if err != nil {
+			return res, fmt.Errorf("tenant %s: %w", t.Slug, err)
+		}
+	}
+	return res, nil
+}
+
+func load(ctx context.Context, store *registration.Store, events []Event, now time.Time) (Result, error) {
 	if err := RunVouchers(ctx, store, Vouchers()); err != nil {
 		return Result{}, err
 	}
-	return Run(ctx, store, Demo(), now)
+	return Run(ctx, store, events, now)
 }

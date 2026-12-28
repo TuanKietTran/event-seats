@@ -33,7 +33,7 @@ func (h *handler) quoteVoucher(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	quote, err := h.store.QuoteVoucher(r.Context(), eventID, req.Code)
+	quote, err := h.db(r).QuoteVoucher(r.Context(), eventID, req.Code)
 	if err != nil {
 		writeStoreError(w, "quote voucher", err)
 		return
@@ -42,7 +42,7 @@ func (h *handler) quoteVoucher(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) listVouchers(w http.ResponseWriter, r *http.Request) {
-	vouchers, err := h.store.Vouchers(r.Context())
+	vouchers, err := h.db(r).Vouchers(r.Context())
 	if err != nil {
 		writeStoreError(w, "list vouchers", err)
 		return
@@ -72,7 +72,7 @@ func (h *handler) createVoucher(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	v, err := h.store.CreateVoucher(r.Context(), registration.Voucher{
+	v, err := h.db(r).CreateVoucher(r.Context(), registration.Voucher{
 		Code: req.Code, Label: req.Label, Kind: req.Kind, Value: req.Value, Currency: req.Currency,
 		MaxUses: req.MaxUses, MaxPerPerson: req.MaxPerPerson, ValidFrom: req.ValidFrom, ValidUntil: req.ValidUntil,
 		AllEvents: req.AllEvents, Series: req.Series, EventIDs: req.EventIDs,
@@ -94,7 +94,7 @@ func (h *handler) updateVoucher(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	v, err := h.store.UpdateVoucher(r.Context(), id, patch)
+	v, err := h.db(r).UpdateVoucher(r.Context(), id, patch)
 	if err != nil {
 		writeStoreError(w, "update voucher", err)
 		return
@@ -109,7 +109,7 @@ func (h *handler) voucherSheet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sheet, err := h.store.VoucherSheet(r.Context(), eventID)
+	sheet, err := h.db(r).VoucherSheet(r.Context(), eventID)
 	if err != nil {
 		writeStoreError(w, "voucher sheet", err)
 		return

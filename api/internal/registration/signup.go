@@ -190,8 +190,7 @@ func (s *Store) allocateTx(ctx context.Context, tx pgx.Tx, ev Event, reg *Regist
 	return nil
 }
 
-func isUniqueViolation(err error) bool     { return isPgCode(err, "23505") }
-func isForeignKeyViolation(err error) bool { return isPgCode(err, "23503") }
+func isUniqueViolation(err error) bool { return isPgCode(err, "23505") }
 
 func isPgCode(err error, code string) bool {
 	var pgErr *pgconn.PgError

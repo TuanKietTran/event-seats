@@ -101,6 +101,13 @@ Admin routes need the admin session cookie.
 
 `answers` maps a step key to a list: `{"snacks": ["popcorn", "drink"]}`.
 
+## Tenants
+
+Events, vouchers and saved templates belong to one tenant; bookings, holds and
+redemptions belong to it through their event. A voucher for "all events" means
+all events of its tenant, and two tenants may use the same code. Background work
+(promotion, hold sweeps, mail) starts from an event id and covers all tenants.
+
 ## Limits
 
 - One booking is one place. Four tickets are four bookings under one email.
