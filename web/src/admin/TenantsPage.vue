@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { ApiError } from "../shared/http";
 import { serverUnreachable } from "../shared/offline";
+import { slugOf } from "../shared/slug";
 import { createTenant, listTenants, updateTenant, type Tenant } from "./api";
 import TextField from "./components/TextField.vue";
 import TopBar from "./components/TopBar.vue";
@@ -44,18 +45,6 @@ function newPassword(): string {
   // 31 letters; the slight bias of the modulo leaves over 95 bits.
   const text = Array.from(bytes, (b) => letters[b % letters.length]).join("");
   return text.replace(/(.{5})(?=.)/g, "$1-");
-}
-
-function suggestSlug() {
-  slug.value = name.value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40)
-    .replace(/-$/, "");
 }
 
 function addressOf(tenantSlug: string): string {
@@ -136,7 +125,7 @@ onMounted(() => run(async () => {}));
           label="New tenant"
           placeholder="Harbour Hall"
           required
-          @change="slug || suggestSlug()"
+          @change="slug ||= slugOf(name)"
         />
         <TextField v-model="slug" label="Address, after /t/" placeholder="harbour-hall" required />
         <TextField

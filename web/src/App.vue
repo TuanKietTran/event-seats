@@ -5,11 +5,9 @@ import { formatShortDate } from "./shared/format";
 import { ApiError } from "./shared/http";
 import OfflineBanner from "./shared/OfflineBanner.vue";
 import { serverUnreachable, startOfflineWatch } from "./shared/offline";
-import { siteName } from "./shared/site";
+import { siteName, siteSlug } from "./shared/site";
 import ActionDock from "./features/events/components/ActionDock.vue";
 import EventCreateForm from "./features/events/components/EventCreateForm.vue";
-import EventPicker from "./features/events/components/EventPicker.vue";
-import EventSummaryCard from "./features/events/components/EventSummaryCard.vue";
 import GeneralAdmission from "./features/events/components/GeneralAdmission.vue";
 import SeatGrid from "./features/events/components/SeatGrid.vue";
 import { resolveLayout } from "./features/events/layout";
@@ -20,10 +18,15 @@ import { holdSeat, releaseHold } from "./features/registrations/api";
 import BookingForm from "./features/registrations/components/BookingForm.vue";
 import type { SeatHold, SignupPayload } from "./features/registrations/types";
 import { useRegistrations } from "./features/registrations/useRegistrations";
+import { eventLookKey, look } from "./look/look";
+import { headerParts, listParts } from "./look/parts";
 import WaitlistCard from "./features/waitlist/components/WaitlistCard.vue";
 import { useWaitlist } from "./features/waitlist/useWaitlist";
 
 type SheetKind = "none" | "events" | "signup" | "cancel-link";
+
+// Tenants create events in their admin pages, not in front of guests.
+const createsHere = siteSlug === "";
 
 const REFRESH_INTERVAL_MS = 10_000;
 const TOAST_DURATION_MS = 4_000;
@@ -115,6 +118,22 @@ const linePerSeat = computed(
     selectedEvent.value !== null &&
     rulesOf(selectedEvent.value).conflict === "seat_line",
 );
+
+const listPart = computed(() => listParts[look.value.list]);
+const headerPart = computed(() => headerParts[look.value.header]);
+watch(
+  () => selectedEvent.value?.look ?? "",
+  (key) => {
+    eventLookKey.value = key;
+  },
+);
+
+// Which way the seats face. The chairs show it by their shape.
+const seatFront = computed(() => {
+  if (look.value.seats === "chairs") return "";
+  const fronts: Record<string, string> = { concert: "Stage", cinema: "Screen" };
+  return fronts[selectedEvent.value?.template ?? ""] ?? "Front";
+});
 
 const seatsPickable = computed(
   () =>
@@ -288,6 +307,12 @@ async function handleSelectEvent(eventId: number, fromSheet = false) {
   await selectEvent(eventId);
 }
 
+/** The programme sits below the event, so go back up to what was chosen. */
+async function handleSelectFromProgramme(eventId: number) {
+  await handleSelectEvent(eventId);
+  window.scrollTo({ top: 0 });
+}
+
 async function handleCreateEvent(
   payload: CreateEventPayload,
   source: "sheet" | "rail",
@@ -340,12 +365,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :data-layout="look.layout">
     <aside class="rail" aria-label="Events">
       <div class="rail-header">
         <span class="wordmark">{{ siteName }}</span>
         <button
-          v-if="!railCreating"
+          v-if="createsHere && !railCreating"
           type="button"
           class="btn-quiet"
           @click="openRailCreate"
@@ -377,8 +402,9 @@ onUnmounted(() => {
         @back="closeRailCreate"
       />
 
-      <EventPicker
-        v-else
+      <component
+        :is="listPart"
+        v-else-if="look.layout !== 'stage'"
         :events="events"
         :selected-event-id="selectedEventId"
         :loading="loadingEvents"
@@ -400,7 +426,7 @@ onUnmounted(() => {
         </p>
 
         <template v-if="selectedEvent">
-          <EventSummaryCard :event="selectedEvent" />
+          <component :is="headerPart" :event="selectedEvent" />
 
           <GeneralAdmission
             v-if="isGeneralEvent"
@@ -409,7 +435,7 @@ onUnmounted(() => {
             :waitlisted="waitlistedRegistrations"
           />
 
-          <template v-else>
+          <div v-else class="content-map">
             <SeatGrid
               :capacity="selectedEvent.capacity"
               :seats="seatMap"
@@ -417,42 +443,48 @@ onUnmounted(() => {
               :layout="seatLayout"
               :pickable="seatsPickable"
               :line-per-seat="linePerSeat"
+              :front="seatFront"
               @pick="handlePickSeat"
             />
             <p v-if="pickError" class="form-error" role="alert">
               <span class="status-dot-err" aria-hidden="true" />
               <span>{{ pickError }}</span>
             </p>
-          </template>
+          </div>
 
-          <p
-            v-if="confirmedRegistrations.length + waitlistedRegistrations.length > 0"
-            class="cancel-hint"
-          >
-            <button type="button" class="btn-quiet" @click="openCancelSheet">
-              Cancel my {{ isGeneralEvent ? "place" : "seat" }}
-            </button>
-          </p>
+          <div class="content-side">
+            <p
+              v-if="confirmedRegistrations.length + waitlistedRegistrations.length > 0"
+              class="cancel-hint"
+            >
+              <button type="button" class="btn-quiet" @click="openCancelSheet">
+                Cancel my {{ isGeneralEvent ? "place" : "seat" }}
+              </button>
+            </p>
 
-          <ActionDock
-            :event="selectedEvent"
-            @open-events="openEventsSheet(false)"
-            @open-signup="openSignupSheet"
-            @open-create="openEventsSheet(true)"
-          />
+            <ActionDock
+              :event="selectedEvent"
+              @open-events="openEventsSheet(false)"
+              @open-signup="openSignupSheet"
+              @open-create="openEventsSheet(true)"
+            />
 
-          <WaitlistCard
-            v-if="!isGeneralEvent"
-            :entries="waitlistedRegistrations"
-            :seat-waits="linePerSeat ? seatMap.seat_waits : undefined"
-          />
+            <WaitlistCard
+              v-if="!isGeneralEvent"
+              :entries="waitlistedRegistrations"
+              :seat-waits="linePerSeat ? seatMap.seat_waits : undefined"
+            />
+          </div>
         </template>
 
         <template v-else>
           <p v-if="loadingEvents" class="empty-line">Loading events</p>
-          <p v-else class="empty-line">No events yet. Create the first one.</p>
+          <p v-else class="empty-line">
+            {{ createsHere ? "No events yet. Create the first one." : "No events yet" }}
+          </p>
 
           <ActionDock
+            v-if="createsHere"
             :event="null"
             @open-events="openEventsSheet(false)"
             @open-signup="openSignupSheet"
@@ -461,6 +493,16 @@ onUnmounted(() => {
         </template>
       </div>
     </main>
+
+    <section v-if="look.layout === 'stage'" class="programme" aria-label="Programme">
+      <component
+        :is="listPart"
+        :events="events"
+        :selected-event-id="selectedEventId"
+        :loading="loadingEvents"
+        @select="handleSelectFromProgramme"
+      />
+    </section>
 
     <Transition name="toast">
       <div v-if="toastNotice" class="toast" role="status">
@@ -491,7 +533,8 @@ onUnmounted(() => {
       />
 
       <div v-else class="events-sheet-body">
-        <EventPicker
+        <component
+          :is="listPart"
           :events="events"
           :selected-event-id="selectedEventId"
           :loading="loadingEvents"
@@ -499,6 +542,7 @@ onUnmounted(() => {
         />
 
         <button
+          v-if="createsHere"
           type="button"
           class="btn-secondary btn-full"
           @click="
@@ -539,6 +583,7 @@ onUnmounted(() => {
         :wait-seat="waitSeat"
         :signing-up="signingUp"
         :error="signupError"
+        :one-page="look.flow === 'page'"
         @submit="handleSignup"
       />
     </BottomSheet>

@@ -4,6 +4,8 @@ import type { EventSummary, FlowStep, Rules } from "../features/events/types";
 import { toMajor, toMinor } from "../shared/format";
 import { ApiError } from "../shared/http";
 import { isNetworkError, serverUnreachable } from "../shared/offline";
+import { looks } from "../look/look";
+import { slugOf } from "../shared/slug";
 import { patchEvent, saveTemplate } from "./api";
 import { isoToLocalInput, localInputToIso } from "./datetime";
 import BottomBar from "./components/BottomBar.vue";
@@ -34,6 +36,7 @@ function draftOf(event: EventSummary) {
     currency: event.currency,
     series: event.series,
     venue: event.venue,
+    look: event.look,
     opens: event.booking_opens_at ? isoToLocalInput(event.booking_opens_at) : "",
     closes: event.booking_closes_at ? isoToLocalInput(event.booking_closes_at) : "",
     steps: event.flow_steps.map(
@@ -64,22 +67,12 @@ const conflictOptions = computed(() => {
   return lines;
 });
 
-function slug(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-}
-
 /** Keeps the ids people already answered with when only other text changed. */
 function stepsPayload(): FlowStep[] {
   return draft.value.steps.map((s, i) => {
     const before = props.event.flow_steps.find((o) => o.key === s.key);
     const step: FlowStep = {
-      key: s.key || `${slug(s.title) || "step"}-${i + 1}`,
+      key: s.key || `${slugOf(s.title) || "step"}-${i + 1}`,
       title: s.title,
       kind: s.kind,
       required: s.required,
@@ -92,7 +85,7 @@ function stepsPayload(): FlowStep[] {
         .map((label, n) => ({
           id:
             before?.options?.find((o) => o.label === label)?.id ??
-            `${slug(label) || "option"}-${n + 1}`,
+            `${slugOf(label) || "option"}-${n + 1}`,
           label,
         }));
     }
@@ -145,6 +138,7 @@ function save() {
       price_minor: toMinor(Number(d.price) || 0, d.currency),
       series: d.series,
       venue: d.venue,
+      look: d.look,
       booking_opens_at: d.opens ? localInputToIso(d.opens) : null,
       booking_closes_at: d.closes ? localInputToIso(d.closes) : null,
     });
@@ -160,7 +154,7 @@ function saveAsTemplate() {
   return run(async () => {
     const e = props.event;
     const saved = await saveTemplate({
-      key: slug(templateName.value),
+      key: slugOf(templateName.value),
       name: templateName.value.trim(),
       description: `Saved from ${e.title}`,
       kind: e.kind,
@@ -170,6 +164,7 @@ function saveAsTemplate() {
       capacity: e.capacity,
       rules: rulesPayload(),
       flow_steps: stepsPayload(),
+      look: draft.value.look,
     });
     templateName.value = "";
     notice.value = `Template "${saved.name}" saved`;
@@ -230,6 +225,14 @@ function saveAsTemplate() {
     <TextField v-model="draft.price" :label="`Price (${draft.currency})`" type="number" />
     <TextField v-model="draft.series" label="Series" placeholder="Film or tour" />
     <TextField v-model="draft.venue" label="Venue" placeholder="Branch or hall" />
+    <SelectField
+      v-model="draft.look"
+      label="Look of this event's page"
+      :options="[
+        { value: '', label: 'Same as the site' },
+        ...looks.map((l) => ({ value: l.key, label: l.name })),
+      ]"
+    />
 
     <fieldset
       v-for="(step, i) in draft.steps"
@@ -287,7 +290,7 @@ function saveAsTemplate() {
       <button
         type="button"
         class="adm-btn-quiet"
-        :disabled="!slug(templateName) || saving || serverUnreachable"
+        :disabled="!slugOf(templateName) || saving || serverUnreachable"
         @click="saveAsTemplate"
       >
         Save template

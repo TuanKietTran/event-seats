@@ -33,6 +33,9 @@ func (s *Store) SaveTemplate(ctx context.Context, t Template) (Template, error) 
 	if err != nil {
 		return Template{}, err
 	}
+	if err := s.checkLook(ctx, s.pool, t.Look); err != nil {
+		return Template{}, err
+	}
 	_, err = s.pool.Exec(ctx, `
 		INSERT INTO event_templates (tenant_id, key, spec) VALUES ($1, $2, $3)
 		ON CONFLICT (tenant_id, key) DO UPDATE SET spec = EXCLUDED.spec, updated_at = now()`, tenant, t.Key, t)

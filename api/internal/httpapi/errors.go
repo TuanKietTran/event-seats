@@ -21,6 +21,7 @@ var storeErrors = []struct {
 	{registration.ErrHoldNotFound, http.StatusNotFound, "hold_not_found"},
 	{registration.ErrTemplateNotFound, http.StatusNotFound, "not_found"},
 	{registration.ErrVoucherNotFound, http.StatusNotFound, "not_found"},
+	{registration.ErrLookNotFound, http.StatusNotFound, "not_found"},
 	{registration.ErrTenantNotFound, http.StatusNotFound, "not_found"},
 	{registration.ErrTenantSlugTaken, http.StatusConflict, "slug_taken"},
 	{registration.ErrPastEvent, http.StatusConflict, "event_past"},

@@ -12,6 +12,8 @@ const props = defineProps<{
   pickable: boolean;
   /** Seats that are gone can be picked too, to wait for them. */
   linePerSeat: boolean;
+  /** What is in front of the first row, if the map should say so. */
+  front?: string;
 }>();
 
 const emit = defineEmits<{
@@ -66,6 +68,7 @@ function describe(tile: (typeof tiles.value)[number]): string {
     <p class="sr-only">{{ summaryText }}</p>
 
     <div class="seat-scroll">
+      <p v-if="front" class="seat-front">{{ front }}</p>
       <div
         class="seat-grid is-fixed"
         :class="{ 'is-dense': layout.seats_per_row > 8 }"
@@ -101,5 +104,11 @@ function describe(tile: (typeof tiles.value)[number]): string {
         </component>
       </div>
     </div>
+
+    <p v-if="front" class="seat-legend" aria-hidden="true">
+      <span class="seat-key seat-key-free" />Free
+      <span class="seat-key seat-key-held" />Being booked
+      <span class="seat-key" />Taken
+    </p>
   </section>
 </template>

@@ -64,7 +64,7 @@ func (h *handler) withTenantSite(next http.Handler) http.Handler {
 	})
 }
 
-// getTenant tells the web app whose site it shows.
+// getTenant tells the web app whose site it shows and every look it may need.
 func (h *handler) getTenant(w http.ResponseWriter, r *http.Request) {
 	t := h.site(r).tenant
 	if t.Slug == "" {
@@ -74,7 +74,12 @@ func (h *handler) getTenant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"slug": t.Slug, "name": t.Name})
+	looks, err := h.db(r).Looks(r.Context())
+	if err != nil {
+		writeStoreError(w, "list looks", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"slug": t.Slug, "name": t.Name, "look": t.Look, "looks": looks})
 }
 
 func (h *handler) listTenants(w http.ResponseWriter, r *http.Request) {

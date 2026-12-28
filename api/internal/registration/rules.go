@@ -153,6 +153,8 @@ type Template struct {
 	Capacity    int        `json:"capacity"`
 	Rules       Rules      `json:"rules"`
 	FlowSteps   []FlowStep `json:"flow_steps"`
+	// Look is the look events get; empty follows the site.
+	Look string `json:"look"`
 }
 
 // CustomTemplate is the key of the blank template, used when none is named.

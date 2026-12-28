@@ -20,6 +20,7 @@ import { eventDateLine, eventStatusLine } from "./rowText";
 import AdminEventRow from "./components/AdminEventRow.vue";
 import EventsList from "./EventsList.vue";
 import EventPage from "./EventPage.vue";
+import LookPage from "./LookPage.vue";
 import NewEventPage from "./NewEventPage.vue";
 import TenantsPage from "./TenantsPage.vue";
 import "./admin.css";
@@ -132,6 +133,7 @@ const route = computed(() => {
   const path = routePath.value;
   const match = /^\/admin\/events\/(\d+)\/?$/.exec(path);
   if (match) return { name: "event" as const, id: Number(match[1]) };
+  if (path === "/admin/look") return { name: "look" as const };
   if (path === "/admin/tenants") return { name: "tenants" as const };
   if (path === "/admin/new") return { name: "new" as const };
   return { name: "list" as const };
@@ -195,6 +197,9 @@ function openEvent(event: EventSummary): void {
       <p v-if="serverUnreachable" class="adm-paused-note">
         Paused while the server is unreachable.
       </p>
+      <button type="button" class="adm-btn-quiet" @click="navigate('/admin/look')">
+        Look
+      </button>
       <button
         v-if="managesTenants"
         type="button"
@@ -221,6 +226,7 @@ function openEvent(event: EventSummary): void {
         v-else-if="route.name === 'new'"
         @created="loadEvents"
       />
+      <LookPage v-else-if="route.name === 'look'" />
       <TenantsPage v-else-if="route.name === 'tenants' && managesTenants" />
       <template v-else>
         <EventsList
@@ -231,6 +237,7 @@ function openEvent(event: EventSummary): void {
           @select="openEvent"
           @new-event="navigate('/admin/new')"
           @logout="onLogout"
+          @look="navigate('/admin/look')"
           @tenants="navigate('/admin/tenants')"
         />
         <p v-else class="adm-empty-line adm-desktop-hint">

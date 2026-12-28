@@ -38,6 +38,7 @@ type Tenant struct {
 	Active      bool      `json:"active"`
 	HasPassword bool      `json:"has_password"`
 	Events      int       `json:"events"`
+	Look        string    `json:"look"` // key; empty is the standard look
 	CreatedAt   time.Time `json:"created_at"`
 
 	// PasswordHash is empty when only the site owner manages the tenant.
@@ -81,11 +82,11 @@ func (s *Store) owner() (int64, error) {
 }
 
 const tenantColumns = `t.id, t.slug, t.name, t.active, t.password_hash IS NOT NULL,
-	(SELECT count(*) FROM events WHERE tenant_id = t.id), t.created_at, COALESCE(t.password_hash, '')`
+	(SELECT count(*) FROM events WHERE tenant_id = t.id), t.look, t.created_at, COALESCE(t.password_hash, '')`
 
 func scanTenant(row pgx.CollectableRow) (Tenant, error) {
 	var t Tenant
-	err := row.Scan(&t.ID, &t.Slug, &t.Name, &t.Active, &t.HasPassword, &t.Events, &t.CreatedAt, &t.PasswordHash)
+	err := row.Scan(&t.ID, &t.Slug, &t.Name, &t.Active, &t.HasPassword, &t.Events, &t.Look, &t.CreatedAt, &t.PasswordHash)
 	return t, err
 }
 

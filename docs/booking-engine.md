@@ -108,6 +108,18 @@ redemptions belong to it through their event. A voucher for "all events" means
 all events of its tenant, and two tenants may use the same code. Background work
 (promotion, hold sweeps, mail) starts from an event id and covers all tenants.
 
+## Looks
+
+`internal/registration/looks.go` lists the parts of a look and their variants.
+A saved look is only a choice among them plus an accent color, never CSS or
+markup, so a tenant cannot put code on a page. To add a variant: extend that
+list, `PARTS` in `web/src/look/look.ts`, and either a component in `parts.ts` or
+rules in `looks.css`.
+
+`PUT /look` chooses the site's look, `PUT /looks/{key}` saves one, `GET /tenant`
+returns all of them with the site's choice, and `look` on an event or a template
+overrides it.
+
 ## Limits
 
 - One booking is one place. Four tickets are four bookings under one email.

@@ -12,7 +12,7 @@ import (
 
 // eventColumns lists the event columns every event read returns, in scan order.
 const eventColumns = `id, title, starts_at, capacity, created_at, kind, seats_per_row, row_labels, aisle_after,
-	flow_steps, template, rules, series, venue, price_minor, currency, booking_opens_at, booking_closes_at`
+	flow_steps, template, rules, series, venue, price_minor, currency, booking_opens_at, booking_closes_at, look`
 
 // eventFields are the scan targets for eventColumns.
 func eventFields(ev *Event) []any {
@@ -20,7 +20,7 @@ func eventFields(ev *Event) []any {
 		&ev.ID, &ev.Title, &ev.StartsAt, &ev.Capacity, &ev.CreatedAt,
 		&ev.Kind, &ev.SeatsPerRow, &ev.RowLabels, &ev.AisleAfter,
 		(*flowStepsRaw)(&ev.FlowSteps), &ev.Template, &ev.Rules, &ev.Series, &ev.Venue,
-		&ev.PriceMinor, &ev.Currency, &ev.BookingOpensAt, &ev.BookingClosesAt,
+		&ev.PriceMinor, &ev.Currency, &ev.BookingOpensAt, &ev.BookingClosesAt, &ev.Look,
 	}
 }
 
@@ -109,6 +109,12 @@ func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Tim
 	if opts.Rules != nil {
 		ev.Rules = *opts.Rules
 	}
+	if ev.Look = opts.Look; ev.Look == "" {
+		ev.Look = tmpl.Look
+	}
+	if err := s.checkLook(ctx, s.pool, ev.Look); err != nil {
+		return EventSummary{}, err
+	}
 	if opts.FlowSteps == nil {
 		ev.FlowSteps = tmpl.FlowSteps
 	}
@@ -122,12 +128,12 @@ func (s *Store) CreateEvent(ctx context.Context, title string, startsAt time.Tim
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO events (title, starts_at, capacity, kind, seats_per_row, row_labels, aisle_after,
 		                    flow_steps, template, rules, series, venue, price_minor, currency,
-		                    booking_opens_at, booking_closes_at, tenant_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		                    booking_opens_at, booking_closes_at, tenant_id, look)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		RETURNING `+eventColumns,
 		ev.Title, ev.StartsAt, ev.Capacity, ev.Kind, ev.SeatsPerRow, ev.RowLabels, ev.AisleAfter,
 		flowStepsParam(ev.FlowSteps), ev.Template, ev.Rules, ev.Series, ev.Venue, ev.PriceMinor, ev.Currency,
-		ev.BookingOpensAt, ev.BookingClosesAt, tenant,
+		ev.BookingOpensAt, ev.BookingClosesAt, tenant, ev.Look,
 	).Scan(eventFields(&ev)...)
 	if err != nil {
 		return EventSummary{}, err

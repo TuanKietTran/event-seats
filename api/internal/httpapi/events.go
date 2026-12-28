@@ -36,6 +36,7 @@ type createEventRequest struct {
 	Currency        string              `json:"currency"`
 	BookingOpensAt  *time.Time          `json:"booking_opens_at"`
 	BookingClosesAt *time.Time          `json:"booking_closes_at"`
+	Look            string              `json:"look"`
 }
 
 // createOptions maps the request fields onto the store options, leaving an
@@ -55,6 +56,7 @@ func (r createEventRequest) createOptions() registration.CreateOptions {
 		Currency:        r.Currency,
 		BookingOpensAt:  r.BookingOpensAt,
 		BookingClosesAt: r.BookingClosesAt,
+		Look:            r.Look,
 	}
 	if r.RowLabels != nil {
 		label := registration.RowLabels(*r.RowLabels)
@@ -96,6 +98,7 @@ type updateEventRequest struct {
 	Currency        *string                          `json:"currency"`
 	BookingOpensAt  registration.Nullable[time.Time] `json:"booking_opens_at"`
 	BookingClosesAt registration.Nullable[time.Time] `json:"booking_closes_at"`
+	Look            *string                          `json:"look"`
 }
 
 func (r updateEventRequest) patch() registration.EventPatch {
@@ -114,6 +117,7 @@ func (r updateEventRequest) patch() registration.EventPatch {
 		Currency:        r.Currency,
 		BookingOpensAt:  r.BookingOpensAt,
 		BookingClosesAt: r.BookingClosesAt,
+		Look:            r.Look,
 	}
 	if r.RowLabels != nil {
 		label := registration.RowLabels(*r.RowLabels)

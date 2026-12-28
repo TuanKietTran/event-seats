@@ -25,6 +25,13 @@ func (s *Store) UpdateEvent(ctx context.Context, eventID int64, patch EventPatch
 		if err != nil {
 			return err
 		}
+		// Only a new choice is checked: a look that is gone must not block
+		// other edits.
+		if patch.Look != nil {
+			if err := s.checkLook(ctx, tx, next.Look); err != nil {
+				return err
+			}
+		}
 		confirmed, err := countStatusTx(ctx, tx, eventID, Confirmed)
 		if err != nil {
 			return err
@@ -40,12 +47,13 @@ func (s *Store) UpdateEvent(ctx context.Context, eventID int64, patch EventPatch
 			UPDATE events
 			SET title = $2, starts_at = $3, capacity = $4, seats_per_row = $5, row_labels = $6,
 			    aisle_after = $7, flow_steps = $8, rules = $9, series = $10, venue = $11,
-			    price_minor = $12, currency = $13, booking_opens_at = $14, booking_closes_at = $15
+			    price_minor = $12, currency = $13, booking_opens_at = $14, booking_closes_at = $15,
+			    look = $16
 			WHERE id = $1
 			RETURNING `+eventColumns,
 			ev.ID, next.Title, next.StartsAt, next.Capacity, next.SeatsPerRow, next.RowLabels,
 			next.AisleAfter, flowStepsParam(next.FlowSteps), next.Rules, next.Series, next.Venue,
-			next.PriceMinor, next.Currency, next.BookingOpensAt, next.BookingClosesAt,
+			next.PriceMinor, next.Currency, next.BookingOpensAt, next.BookingClosesAt, next.Look,
 		).Scan(eventFields(&out.Event)...)
 		if err != nil {
 			return err
@@ -122,6 +130,9 @@ func (p EventPatch) apply(ev Event) (Event, error) {
 	}
 	if p.BookingClosesAt.Set {
 		ev.BookingClosesAt = p.BookingClosesAt.Value
+	}
+	if p.Look != nil {
+		ev.Look = *p.Look
 	}
 	return ev, ev.normalize()
 }

@@ -18,6 +18,7 @@ const emit = defineEmits<{
   newEvent: [];
   logout: [];
   tenants: [];
+  look: [];
 }>();
 
 const segment = ref(0);
@@ -35,6 +36,9 @@ const visibleEvents = computed(() =>
       <div class="adm-page-header-row">
         <span class="adm-meta">Admin</span>
         <span class="adm-row-actions">
+          <button type="button" class="adm-btn-quiet" @click="emit('look')">
+            Look
+          </button>
           <button
             v-if="managesTenants"
             type="button"

@@ -3,9 +3,11 @@ import App from "./App.vue";
 import AdminApp from "./admin/AdminApp.vue";
 import CancelLinkPage from "./features/registrations/components/CancelLinkPage.vue";
 import SiteMissing from "./shared/SiteMissing.vue";
+import { applyLook } from "./look/look";
 import { loadSite } from "./shared/loadSite";
 import { siteMissing, toAppPath } from "./shared/site";
 import "./style.css";
+import "./look/looks.css";
 
 const path = toAppPath(window.location.pathname);
 const useAdmin = path === "/admin" || path.startsWith("/admin/");
@@ -18,6 +20,8 @@ const root = useCancelPage
     : App;
 
 void loadSite().then(() => {
+  // The admin pages keep one look, so tools stay where they are.
+  if (!useAdmin) applyLook();
   createApp(siteMissing.value ? SiteMissing : root).mount("#app");
 });
 

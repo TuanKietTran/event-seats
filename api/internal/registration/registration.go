@@ -143,6 +143,8 @@ type Event struct {
 	// no limit on that side.
 	BookingOpensAt  *time.Time `json:"booking_opens_at"`
 	BookingClosesAt *time.Time `json:"booking_closes_at"`
+	// Look is the key of the event's own look; empty follows the site.
+	Look string `json:"look"`
 }
 
 // EventSummary adds live seat counts and past status to an Event.

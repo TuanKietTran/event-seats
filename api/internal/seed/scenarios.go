@@ -144,6 +144,7 @@ func past(titles ...string) []Event {
 // Tenant is a demo tenant with its own programme.
 type Tenant struct {
 	Slug, Name string
+	Look       string
 	Events     []Event
 }
 
@@ -151,14 +152,14 @@ type Tenant struct {
 // owner can manage them until one is set.
 func Tenants() []Tenant {
 	return []Tenant{
-		{"harbour-hall", "Harbour Hall", append(
+		{"harbour-hall", "Harbour Hall", "hall", append(
 			tours([]string{"Main Hall", "Dockside Stage", "Garden Terrace"},
 				tour{"Copper Choir", 690_000}, tour{"Slow Weather", 450_000},
 				tour{"Percussion for Nine Buckets", 380_000}, tour{"The Night Ferry Band", 820_000}),
 			past("Copper Choir: Opening Night", "Harbour Hall Open Day Concert")...)},
-		{"lantern-cinemas", "Lantern Cinemas", films([]string{"Lantern Central", "Lantern Riverside", "Lantern Hillside"},
+		{"lantern-cinemas", "Lantern Cinemas", "cinema", films([]string{"Lantern Central", "Lantern Riverside", "Lantern Hillside"},
 			"The Cartographer's Dog", "Eleven Umbrellas", "Last Bus to Sapa", "Midnight Ferry")},
-		{"north-studio", "North Studio", append(
+		{"north-studio", "North Studio", "studio", append(
 			sales("North Studio", sale{"Glaze Seconds Sale", 40, 33}, sale{"Indigo Dye Day", 14, 14},
 				sale{"Print Fair Early Entry", 45, 28}, sale{"Supper Club: Smoke and Citrus", 18, 17}),
 			workshops("North Studio", "Wheel Throwing, First Steps", "Risograph in an Afternoon",
@@ -205,6 +206,11 @@ func Load(ctx context.Context, store *registration.Store, now time.Time) (Result
 		}
 		if err != nil {
 			return res, err
+		}
+		if tenant.Look == "" { // never chosen, so nobody's choice is lost
+			if err := store.For(tenant.ID).SetSiteLook(ctx, t.Look); err != nil {
+				return res, err
+			}
 		}
 		more, err := load(ctx, store.For(tenant.ID), t.Events, now)
 		res.Created, res.Skipped = append(res.Created, more.Created...), append(res.Skipped, more.Skipped...)

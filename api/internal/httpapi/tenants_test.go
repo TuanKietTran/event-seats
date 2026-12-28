@@ -69,6 +69,7 @@ func TestTenantsAreKeptApart(t *testing.T) {
 				`DELETE FROM vouchers WHERE tenant_id = $1`,
 				`DELETE FROM event_templates WHERE tenant_id = $1`,
 				`DELETE FROM events WHERE tenant_id = $1`,
+				`DELETE FROM looks WHERE tenant_id = $1`,
 				`DELETE FROM tenants WHERE id = $1`,
 			} {
 				if _, err := pool.Exec(ctx, q, x.id); err != nil {
@@ -155,6 +156,37 @@ func TestTenantsAreKeptApart(t *testing.T) {
 	if _, err := store.AllTenants().FetchEvent(ctx, a.event); err != nil {
 		t.Errorf("background store: %v", err)
 	}
+
+	// Looks belong to one tenant too, and only known parts are accepted.
+	look := func(change string) string {
+		base := map[string]string{"name": "Night", "theme": "clay", "accent": "#86C5BD", "type": "serif", "corners": "round",
+			"layout": "stage", "list": "agenda", "header": "ticket", "seats": "dots", "booking": "drawer", "flow": "page"}
+		if key, value, ok := strings.Cut(change, "="); ok {
+			base[key] = value
+		}
+		text, _ := json.Marshal(base)
+		return string(text)
+	}
+	send(t, h, nil, "PUT", a.api+"/looks/night", look(""), 401)
+	send(t, h, b.cookie, "PUT", a.api+"/looks/night", look(""), 401)
+	for _, bad := range []string{"accent=red", "accent=#101010", "accent=#fff;}", "theme=neon", "layout="} {
+		send(t, h, a.cookie, "PUT", a.api+"/looks/night", look(bad), 400)
+	}
+	send(t, h, a.cookie, "PUT", a.api+"/looks/house", look(""), 400)
+	send(t, h, a.cookie, "PUT", a.api+"/looks/night", look(""), 200)
+	send(t, h, a.cookie, "PUT", a.api+"/look", `{"look":"night"}`, 204)
+	send(t, h, b.cookie, "PUT", b.api+"/look", `{"look":"night"}`, 400)
+	if site := send(t, h, nil, "GET", a.api+"/tenant", "", 200); site["look"] != "night" || len(site["looks"].([]any)) != 5 {
+		t.Errorf("site = %v, want the look night and 5 looks", site)
+	}
+	if site := send(t, h, nil, "GET", b.api+"/tenant", "", 200); site["look"] != "" || len(site["looks"].([]any)) != 4 {
+		t.Errorf("b's site = %v, want no look chosen and the 4 built-in ones", site)
+	}
+	eventPath := fmt.Sprintf("%s/events/%d", a.api, a.event)
+	if ev := send(t, h, a.cookie, "PATCH", eventPath, `{"look":"cinema"}`, 200); ev["look"] != "cinema" {
+		t.Errorf("event look = %v, want cinema", ev["look"])
+	}
+	send(t, h, a.cookie, "PATCH", eventPath, `{"look":"nope"}`, 400)
 
 	// A new password ends old sessions; pausing takes the site away.
 	path := fmt.Sprintf("/api/tenants/%d", a.id)

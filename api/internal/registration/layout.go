@@ -28,6 +28,7 @@ type CreateOptions struct {
 	Currency        string // empty means DefaultCurrency
 	BookingOpensAt  *time.Time
 	BookingClosesAt *time.Time
+	Look            string
 }
 
 // EventPatch is the partial update of an event. A nil field means "not sent".
@@ -53,6 +54,7 @@ type EventPatch struct {
 	Currency        *string
 	BookingOpensAt  Nullable[time.Time]
 	BookingClosesAt Nullable[time.Time]
+	Look            *string
 }
 
 // Nullable is a patch field that tells "not sent" (Set is false) from an
@@ -73,7 +75,7 @@ func (p EventPatch) Empty() bool {
 	return p.Title == nil && p.StartsAt == nil && p.Capacity == nil &&
 		p.SeatsPerRow == nil && p.RowLabels == nil && p.AisleAfter == nil &&
 		p.FlowSteps == nil && p.Rules == nil && p.Series == nil && p.Venue == nil &&
-		p.PriceMinor == nil && p.Currency == nil && !p.BookingOpensAt.Set && !p.BookingClosesAt.Set
+		p.PriceMinor == nil && p.Currency == nil && !p.BookingOpensAt.Set && !p.BookingClosesAt.Set && p.Look == nil
 }
 
 // layout is the resolved seat layout of one event. Its fields are nil for a

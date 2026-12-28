@@ -22,6 +22,8 @@ export interface EventSummary {
   currency: string;
   booking_opens_at: string | null;
   booking_closes_at: string | null;
+  /** Key of the event's own look; "" follows the site. */
+  look: string;
 }
 
 /** The booking rules of an event. See docs/booking-engine.md. */
@@ -54,6 +56,7 @@ export interface EventTemplate {
   capacity: number;
   rules: Rules;
   flow_steps: FlowStep[];
+  look: string;
 }
 
 /** Seat labels by state. Never says who. */

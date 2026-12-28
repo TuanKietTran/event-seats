@@ -896,3 +896,56 @@
   align-items: center;
   text-decoration: none;
 }
+
+/* Look editor: the parts next to a live preview of the site */
+.adm-look-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm-look-choice {
+  min-height: 44px;
+  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.adm-look-choice[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--raised);
+}
+
+.adm-look-preview {
+  width: 100%;
+  height: 640px;
+  margin-top: 24px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+}
+
+@media (min-width: 1200px) {
+  .adm-page:has(.adm-look) {
+    max-width: none;
+  }
+
+  .adm-look {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+  }
+
+  .adm-look-preview {
+    position: sticky;
+    top: 24px;
+    height: calc(100dvh - 48px);
+    margin-top: 0;
+  }
+}

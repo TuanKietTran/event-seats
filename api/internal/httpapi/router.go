@@ -82,6 +82,10 @@ func NewRouterWithOptions(pool *pgxpool.Pool, store *registration.Store, queueSt
 		api.With(h.requireAdmin).Put("/templates/{key}", h.saveTemplate)
 		api.With(h.requireAdmin).Delete("/templates/{key}", h.deleteTemplate)
 
+		api.With(h.requireAdmin).Put("/look", h.setSiteLook)
+		api.With(h.requireAdmin).Put("/looks/{key}", h.saveLook)
+		api.With(h.requireAdmin).Delete("/looks/{key}", h.deleteLook)
+
 		api.Post("/events/{eventID}/voucher-quote", h.quoteVoucher)
 		api.With(h.requireAdmin).Get("/events/{eventID}/voucher-sheet", h.voucherSheet)
 		api.With(h.requireAdmin).Get("/vouchers", h.listVouchers)

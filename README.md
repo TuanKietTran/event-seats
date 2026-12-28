@@ -98,6 +98,16 @@ it, so a handler cannot reach across by accident. The demo tenants
 `harbour-hall`, `lantern-cinemas` and `north-studio` have no password until the
 owner sets one.
 
+### Looks
+
+A look is a page template made of smaller ones: colors, title typeface and
+corners (the base theme), page layout and event list, then event header, seat
+map, where booking opens and whether its steps come one at a time. `house`,
+`hall`, `cinema` and `studio` ship with the app. Under `/admin/look` an organizer
+picks one, changes any part next to a live preview and saves the mix as their own.
+An event, or an event template, can name its own look; the page layout always
+stays the site's.
+
 ## Anonymous cancel links
 
 Attendees who signed up without an account cannot log in, so cancelling is

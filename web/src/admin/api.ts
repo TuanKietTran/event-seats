@@ -1,4 +1,5 @@
 import type { EventSummary, EventTemplate } from "../features/events/types";
+import type { Look } from "../look/look";
 import { request } from "../shared/http";
 import { apiAddress } from "../shared/site";
 
@@ -48,6 +49,20 @@ export function saveTemplate(
     `/api/templates/${encodeURIComponent(template.key)}`,
     { method: "PUT", body: JSON.stringify(template) },
   );
+}
+
+export function saveLook(look: Look): Promise<Look> {
+  return request<Look>(`/api/looks/${encodeURIComponent(look.key)}`, {
+    method: "PUT",
+    body: JSON.stringify(look),
+  });
+}
+
+export async function setSiteLook(key: string): Promise<void> {
+  await request("/api/look", {
+    method: "PUT",
+    body: JSON.stringify({ look: key }),
+  });
 }
 
 export interface Tenant {

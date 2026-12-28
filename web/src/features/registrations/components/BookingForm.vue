@@ -15,6 +15,8 @@ const props = defineProps<{
   waitSeat: string | null;
   signingUp: boolean;
   error: string | null;
+  /** Show all steps and the checkout together. */
+  onePage: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -24,27 +26,32 @@ const emit = defineEmits<{
 const idPrefix = useId();
 const steps = props.event.flow_steps ?? [];
 const index = ref(0);
-const step = computed<FlowStep | undefined>(() => steps[index.value]);
+const step = computed<FlowStep | undefined>(() =>
+  props.onePage ? undefined : steps[index.value],
+);
+const shownSteps = computed(() =>
+  props.onePage ? steps : step.value ? [step.value] : [],
+);
 
 const answers = ref<Record<string, string[]>>({});
 const name = ref("");
 const email = ref("");
 
-const given = computed(() =>
-  step.value ? (answers.value[step.value.key] ?? []) : [],
-);
-const canContinue = computed(
-  () => !step.value?.required || given.value.some((a) => a.trim() !== ""),
+const given = (s: FlowStep) => answers.value[s.key] ?? [];
+const canContinue = computed(() =>
+  shownSteps.value.every(
+    (s) => !s.required || given(s).some((a) => a.trim() !== ""),
+  ),
 );
 
 function toggle(s: FlowStep, id: string) {
-  const has = given.value.includes(id);
+  const has = given(s).includes(id);
   if (s.kind === "choice") {
     answers.value[s.key] = has && !s.required ? [] : [id];
   } else {
     answers.value[s.key] = has
-      ? given.value.filter((a) => a !== id)
-      : [...given.value, id];
+      ? given(s).filter((a) => a !== id)
+      : [...given(s), id];
   }
 }
 
@@ -116,35 +123,35 @@ function handleSubmit() {
   <form class="sheet-form" @submit.prevent="handleSubmit">
     <p v-if="hold" class="field-hint">Kept for you until {{ heldUntil }}.</p>
 
-    <fieldset v-if="step" :key="step.key" class="booking-step">
+    <fieldset v-for="s in shownSteps" :key="s.key" class="booking-step">
       <legend>
-        {{ step.title }}
-        <span v-if="!step.required" class="field-hint">Optional</span>
+        {{ s.title }}
+        <span v-if="!s.required" class="field-hint">Optional</span>
       </legend>
       <textarea
-        v-if="step.kind === 'text'"
-        :value="given[0] ?? ''"
-        :aria-label="step.title"
+        v-if="s.kind === 'text'"
+        :value="given(s)[0] ?? ''"
+        :aria-label="s.title"
         rows="3"
         maxlength="500"
-        @input="answers[step.key] = [($event.target as HTMLTextAreaElement).value]"
+        @input="answers[s.key] = [($event.target as HTMLTextAreaElement).value]"
       />
       <template v-else>
         <button
-          v-for="option in step.options"
+          v-for="option in s.options"
           :key="option.id"
           type="button"
           class="type-card"
-          :class="{ 'is-selected': given.includes(option.id) }"
-          :aria-pressed="given.includes(option.id)"
-          @click="toggle(step, option.id)"
+          :class="{ 'is-selected': given(s).includes(option.id) }"
+          :aria-pressed="given(s).includes(option.id)"
+          @click="toggle(s, option.id)"
         >
           <span class="type-card-title">{{ option.label }}</span>
         </button>
       </template>
     </fieldset>
 
-    <template v-else>
+    <template v-if="!step">
       <div class="field">
         <label :for="`${idPrefix}-name`">Name</label>
         <input
@@ -229,7 +236,7 @@ function handleSubmit() {
       <button
         type="submit"
         class="btn-primary btn-full"
-        :disabled="step ? !canContinue : signingUp || serverUnreachable"
+        :disabled="!canContinue || (!step && (signingUp || serverUnreachable))"
       >
         {{ step ? "Continue" : buttonLabel }}
       </button>

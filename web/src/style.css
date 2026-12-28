@@ -414,6 +414,10 @@ button.seat-tile:disabled {
   font-weight: 500;
 }
 
+.booking-step .type-card {
+  min-height: 48px;
+}
+
 .booking-step textarea {
   width: 100%;
   padding: 12px;
@@ -531,7 +535,7 @@ button.seat-tile:disabled {
 }
 
 .seat-tile-next {
-  border-color: rgba(240, 180, 76, 0.6);
+  border-color: color-mix(in srgb, var(--lamp) 60%, transparent);
 }
 
 .seat-tile-next .seat-tile-label {
@@ -831,7 +835,7 @@ button.seat-tile:disabled {
 }
 
 .keycap-place {
-  border-color: rgba(240, 180, 76, 0.6);
+  border-color: color-mix(in srgb, var(--lamp) 60%, transparent);
   color: var(--lamp);
 }
 
