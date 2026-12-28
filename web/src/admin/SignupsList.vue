@@ -5,8 +5,7 @@ import { isNetworkError, serverUnreachable } from "../shared/offline";
 import { cancelRegistration } from "../features/registrations/api";
 import type { EventSummary } from "../features/events/types";
 import type { Registration } from "../features/registrations/types";
-import { getInitials } from "../shared/format";
-import { resolveLayout, seatLabel } from "../features/events/layout";
+import { formatMoney, getInitials } from "../shared/format";
 import BottomSheet from "../shared/BottomSheet.vue";
 import SearchField from "./components/SearchField.vue";
 import Segment from "./components/Segment.vue";
@@ -21,7 +20,6 @@ const emit = defineEmits<{
 }>();
 
 const kind = computed(() => props.event.kind);
-const layout = computed(() => resolveLayout(props.event));
 
 const confirmed = computed(() =>
   props.registrations.filter(
@@ -56,10 +54,7 @@ const summaryLine = computed(() => {
 const confirmedWithKeys = computed(() =>
   shownConfirmed.value.map((reg, index) => ({
     reg,
-    key:
-      kind.value === "seated"
-        ? seatLabel(index + 1, layout.value)
-        : String(index + 1),
+    key: reg.seat ?? String(index + 1),
   })),
 );
 
@@ -90,19 +85,41 @@ const selectedKey = computed(() => {
   }
   const index = confirmed.value.findIndex((r) => r.id === selected.value?.id);
   if (index < 0) return "";
-  return kind.value === "seated"
-    ? seatLabel(index + 1, layout.value)
-    : String(index + 1);
+  return selected.value.seat ?? String(index + 1);
 });
 
 const selectedStatusLine = computed(() => {
   const reg = selected.value;
   if (!reg) return "";
   if (reg.status === "waitlisted") {
-    return `${selectedKey.value} · Waitlisted`;
+    const seat = reg.wanted_seat ? ` for ${reg.wanted_seat}` : "";
+    return `${selectedKey.value}${seat} · Waitlisted`;
   }
   const prefix = kind.value === "seated" ? "Seat" : "Place";
   return `${prefix} ${selectedKey.value} · Confirmed`;
+});
+
+// What the person chose on the way, in the words of the event's steps.
+const selectedAnswers = computed(() => {
+  const answers = selected.value?.answers ?? {};
+  return props.event.flow_steps
+    .filter((step) => answers[step.key])
+    .map((step) => {
+      const given = answers[step.key].map(
+        (id) => step.options?.find((o) => o.id === id)?.label ?? id,
+      );
+      return `${step.title}: ${given.join(", ")}`;
+    });
+});
+
+const selectedPrice = computed(() => {
+  const reg = selected.value;
+  if (!reg || !reg.price_minor) return "";
+  const { currency } = props.event;
+  const total = formatMoney(reg.price_minor - reg.discount_minor, currency);
+  return reg.discount_minor > 0
+    ? `${total} (${formatMoney(reg.discount_minor, currency)} off)`
+    : total;
 });
 
 async function cancelSeat(): Promise<void> {
@@ -175,6 +192,15 @@ async function cancelSeat(): Promise<void> {
           </span>
           <span class="adm-secondary-line">{{ selectedStatusLine }}</span>
         </div>
+
+        <p v-if="selectedPrice" class="adm-secondary-line">{{ selectedPrice }}</p>
+        <p
+          v-for="answer in selectedAnswers"
+          :key="answer"
+          class="adm-secondary-line"
+        >
+          {{ answer }}
+        </p>
 
         <p v-if="cancelError" class="adm-error-line" role="alert">
           {{ cancelError }}

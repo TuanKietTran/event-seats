@@ -16,6 +16,8 @@ import type { Registration } from "../features/registrations/types";
 import { navigate } from "./usePath";
 import DetailsForm from "./DetailsForm.vue";
 import LayoutForm from "./LayoutForm.vue";
+import RulesForm from "./RulesForm.vue";
+import VoucherSheet from "./VoucherSheet.vue";
 import SignupsList from "./SignupsList.vue";
 import Segment from "./components/Segment.vue";
 import TopBar from "./components/TopBar.vue";
@@ -33,8 +35,8 @@ const registrations = ref<Registration[]>([]);
 const loading = ref(true);
 const loadFailed = ref(false);
 
-async function load(): Promise<void> {
-  loading.value = true;
+async function load(silent = false): Promise<void> {
+  loading.value = !silent;
   loadFailed.value = false;
   try {
     const detail = await fetchEventDetail(props.eventId);
@@ -71,22 +73,22 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load);
+onMounted(() => load());
 
 const kind = computed(() => event.value?.kind ?? "seated");
 
 const tab = ref(0);
 const options = computed(() =>
   kind.value === "seated"
-    ? ["Details", "Seats", "Signups"]
-    : ["Details", "Signups"],
+    ? ["Details", "Seats", "Rules", "Vouchers", "Signups"]
+    : ["Details", "Rules", "Vouchers", "Signups"],
 );
-const signupsTab = computed(() => (kind.value === "seated" ? 2 : 1));
+const tabName = computed(() => options.value[tab.value]);
 
 async function onSaved(updated: EventSummary): Promise<void> {
   event.value = updated;
   emit("refresh");
-  await load();
+  await load(true);
 }
 
 async function onRegistrationsChanged(): Promise<void> {
@@ -114,7 +116,7 @@ async function onRegistrationsChanged(): Promise<void> {
       <Segment v-model="tab" :options="options" />
 
       <DetailsForm
-        v-if="tab === 0"
+        v-if="tabName === 'Details'"
         :key="`details-${event.id}`"
         :event="event"
         :kind="kind"
@@ -122,14 +124,27 @@ async function onRegistrationsChanged(): Promise<void> {
       />
 
       <LayoutForm
-        v-else-if="tab === 1 && kind === 'seated'"
+        v-else-if="tabName === 'Seats'"
         :key="`layout-${event.id}`"
         :event="event"
         @saved="onSaved"
       />
 
+      <RulesForm
+        v-else-if="tabName === 'Rules'"
+        :key="`rules-${event.id}`"
+        :event="event"
+        @saved="onSaved"
+      />
+
+      <VoucherSheet
+        v-else-if="tabName === 'Vouchers'"
+        :key="`vouchers-${event.id}`"
+        :event="event"
+      />
+
       <SignupsList
-        v-else-if="tab === signupsTab"
+        v-else-if="tabName === 'Signups'"
         :key="`signups-${event.id}`"
         :event="event"
         :registrations="registrations"

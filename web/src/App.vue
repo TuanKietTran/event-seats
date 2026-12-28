@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import BottomSheet from "./shared/BottomSheet.vue";
 import { formatShortDate } from "./shared/format";
+import { ApiError } from "./shared/http";
 import OfflineBanner from "./shared/OfflineBanner.vue";
 import { serverUnreachable, startOfflineWatch } from "./shared/offline";
 import ActionDock from "./features/events/components/ActionDock.vue";
@@ -11,10 +12,12 @@ import EventSummaryCard from "./features/events/components/EventSummaryCard.vue"
 import GeneralAdmission from "./features/events/components/GeneralAdmission.vue";
 import SeatGrid from "./features/events/components/SeatGrid.vue";
 import { resolveLayout } from "./features/events/layout";
+import { bookingState, canPickSeats, rulesOf } from "./features/events/rules";
 import type { CreateEventPayload } from "./features/events/types";
 import { useEvents } from "./features/events/useEvents";
-import SignupForm from "./features/registrations/components/SignupForm.vue";
-import type { SignupPayload } from "./features/registrations/types";
+import { holdSeat, releaseHold } from "./features/registrations/api";
+import BookingForm from "./features/registrations/components/BookingForm.vue";
+import type { SeatHold, SignupPayload } from "./features/registrations/types";
 import { useRegistrations } from "./features/registrations/useRegistrations";
 import WaitlistCard from "./features/waitlist/components/WaitlistCard.vue";
 import { useWaitlist } from "./features/waitlist/useWaitlist";
@@ -35,7 +38,12 @@ const sheetCreateFormRef = ref<InstanceType<typeof EventCreateForm> | null>(
   null,
 );
 const railCreateFormRef = ref<InstanceType<typeof EventCreateForm> | null>(null);
-const signupFormRef = ref<InstanceType<typeof SignupForm> | null>(null);
+
+// The seat being booked: held for us, or one we want to wait for.
+const hold = ref<SeatHold | null>(null);
+const waitSeat = ref<string | null>(null);
+const picking = ref(false);
+const pickError = ref<string | null>(null);
 
 let refreshTimer: number | null = null;
 let toastTimer: number | null = null;
@@ -46,6 +54,7 @@ const {
   selectedEventId,
   selectedEvent,
   registrations,
+  seatMap,
   loadingEvents,
   pageError,
   creatingEvent,
@@ -94,9 +103,25 @@ const seatLayout = computed(() =>
 );
 
 const signupSheetTitle = computed(() => {
+  if (hold.value) return `Seat ${hold.value.seat}`;
+  if (waitSeat.value) return `Wait for seat ${waitSeat.value}`;
   if (isSelectedFull.value) return "Join waitlist";
   return isGeneralEvent.value ? "Reserve place" : "Reserve seat";
 });
+
+const linePerSeat = computed(
+  () =>
+    selectedEvent.value !== null &&
+    rulesOf(selectedEvent.value).conflict === "seat_line",
+);
+
+const seatsPickable = computed(
+  () =>
+    selectedEvent.value !== null &&
+    canPickSeats(selectedEvent.value) &&
+    bookingState(selectedEvent.value).open &&
+    !serverUnreachable.value,
+);
 
 const signupSheetSubtitle = computed(() => {
   if (!selectedEvent.value) return "";
@@ -172,7 +197,48 @@ function handleWindowFocus() {
   void runBackgroundRefresh();
 }
 
+/** Gives an unused seat back so others do not wait for it to expire. */
+function dropHold() {
+  const token = hold.value?.hold_token;
+  hold.value = null;
+  waitSeat.value = null;
+  if (!token) return;
+  releaseHold(token)
+    .catch(() => {
+      // Already used or expired: nothing to give back.
+    })
+    .finally(() => void refreshEvents(true, true));
+}
+
+async function handlePickSeat(seat: string, free: boolean) {
+  const event = selectedEvent.value;
+  if (!event || picking.value) return;
+  clearNotice();
+  pickError.value = null;
+  if (!free) {
+    waitSeat.value = seat;
+    sheet.value = "signup";
+    return;
+  }
+  picking.value = true;
+  try {
+    hold.value = await holdSeat(event.id, seat);
+    sheet.value = "signup";
+  } catch (err) {
+    pickError.value =
+      err instanceof ApiError && err.kind === "seat_taken"
+        ? `Someone was faster: ${seat} is taken.`
+        : err instanceof Error
+          ? err.message
+          : "Could not hold the seat";
+    void loadEventDetail(event.id, true);
+  } finally {
+    picking.value = false;
+  }
+}
+
 function closeSheet() {
+  dropHold();
   sheet.value = "none";
   eventsSheetCreating.value = false;
   cancelLinkSent.value = false;
@@ -214,6 +280,7 @@ function openCancelSheet() {
 async function handleSelectEvent(eventId: number, fromSheet = false) {
   clearNotice();
   clearCancelError();
+  pickError.value = null;
   if (fromSheet) {
     closeSheet();
   }
@@ -239,6 +306,7 @@ async function handleCreateEvent(
 async function handleSignup(payload: SignupPayload, onSuccess: () => void) {
   const ok = await submitSignup(payload);
   if (ok) {
+    hold.value = null; // booked, so there is nothing to give back
     onSuccess();
     closeSheet();
   }
@@ -342,12 +410,18 @@ onUnmounted(() => {
 
           <template v-else>
             <SeatGrid
-              :registrations="confirmedRegistrations"
               :capacity="selectedEvent.capacity"
-              :waitlisted-count="selectedEvent.waitlisted_count"
+              :seats="seatMap"
               :is-past="selectedEvent.is_past"
               :layout="seatLayout"
+              :pickable="seatsPickable"
+              :line-per-seat="linePerSeat"
+              @pick="handlePickSeat"
             />
+            <p v-if="pickError" class="form-error" role="alert">
+              <span class="status-dot-err" aria-hidden="true" />
+              <span>{{ pickError }}</span>
+            </p>
           </template>
 
           <p
@@ -369,6 +443,7 @@ onUnmounted(() => {
           <WaitlistCard
             v-if="!isGeneralEvent"
             :entries="waitlistedRegistrations"
+            :seat-waits="linePerSeat ? seatMap.seat_waits : undefined"
           />
         </template>
 
@@ -455,10 +530,12 @@ onUnmounted(() => {
       :subtitle="signupSheetSubtitle"
       @close="closeSheet"
     >
-      <SignupForm
+      <BookingForm
         v-if="selectedEvent"
-        ref="signupFormRef"
+        :key="`${selectedEvent.id}-${hold?.hold_token ?? waitSeat ?? ''}`"
         :event="selectedEvent"
+        :hold="hold"
+        :wait-seat="waitSeat"
         :signing-up="signingUp"
         :error="signupError"
         @submit="handleSignup"

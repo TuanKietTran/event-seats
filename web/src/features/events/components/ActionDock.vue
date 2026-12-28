@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { serverUnreachable } from "../../../shared/offline";
+import { bookingState } from "../rules";
 import type { EventSummary } from "../types";
 
 const props = defineProps<{
@@ -13,14 +14,9 @@ const emit = defineEmits<{
   openCreate: [];
 }>();
 
-const isFull = computed(() =>
-  props.event ? props.event.confirmed_count >= props.event.capacity : false,
+const booking = computed(() =>
+  props.event ? bookingState(props.event) : { open: false, label: "" },
 );
-
-const ctaLabel = computed(() => {
-  if (isFull.value) return "Join waitlist";
-  return props.event?.kind === "general" ? "Reserve place" : "Reserve seat";
-});
 
 const showDesktopCta = computed(() =>
   Boolean(props.event && !props.event.is_past),
@@ -85,10 +81,10 @@ const showDesktopCta = computed(() =>
         v-if="!event.is_past"
         type="button"
         class="btn-primary dock-cta"
-        :disabled="serverUnreachable"
+        :disabled="serverUnreachable || !booking.open"
         @click="emit('openSignup')"
       >
-        {{ ctaLabel }}
+        {{ booking.label }}
       </button>
     </template>
 

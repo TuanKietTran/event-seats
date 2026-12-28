@@ -3,6 +3,7 @@ import type {
   CreateEventPayload,
   EventDetailResponse,
   EventSummary,
+  EventTemplate,
 } from "./types";
 
 export async function listEvents(): Promise<EventSummary[]> {
@@ -23,4 +24,9 @@ export async function fetchEventDetail(
   eventId: number,
 ): Promise<EventDetailResponse> {
   return request<EventDetailResponse>(`/api/events/${eventId}`);
+}
+
+export async function listTemplates(): Promise<EventTemplate[]> {
+  const res = await request<{ templates: EventTemplate[] }>("/api/templates");
+  return res.templates;
 }

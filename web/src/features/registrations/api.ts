@@ -2,7 +2,9 @@ import { request } from "../../shared/http";
 import type {
   CancelLinkInfo,
   Registration,
+  SeatHold,
   SignupPayload,
+  VoucherQuote,
 } from "./types";
 
 export async function signupForEvent(
@@ -12,6 +14,32 @@ export async function signupForEvent(
   return request<Registration>(`/api/events/${eventId}/registrations`, {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function holdSeat(
+  eventId: number,
+  seat: string,
+): Promise<SeatHold> {
+  return request<SeatHold>(`/api/events/${eventId}/holds`, {
+    method: "POST",
+    body: JSON.stringify({ seat }),
+  });
+}
+
+export async function releaseHold(token: string): Promise<void> {
+  await request(`/api/holds/${encodeURIComponent(token)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function quoteVoucher(
+  eventId: number,
+  code: string,
+): Promise<VoucherQuote> {
+  return request<VoucherQuote>(`/api/events/${eventId}/voucher-quote`, {
+    method: "POST",
+    body: JSON.stringify({ code }),
   });
 }
 

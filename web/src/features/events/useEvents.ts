@@ -10,7 +10,7 @@ import {
 import type { EventDetailResponse } from "./types";
 import type { PublicRegistration } from "../registrations/types";
 import { createEvent, fetchEventDetail, listEvents } from "./api";
-import type { CreateEventPayload, EventSummary } from "./types";
+import type { CreateEventPayload, EventSummary, SeatMap } from "./types";
 
 function sortEvents(list: EventSummary[]): EventSummary[] {
   return [...list].sort((a, b) => {
@@ -23,11 +23,20 @@ function sortEvents(list: EventSummary[]): EventSummary[] {
   });
 }
 
+function seatMapOf(detail: Partial<SeatMap>): SeatMap {
+  return {
+    held_seats: detail.held_seats ?? [],
+    taken_seats: detail.taken_seats ?? [],
+    seat_waits: detail.seat_waits ?? {},
+  };
+}
+
 export function useEvents() {
   const events = ref<EventSummary[]>([]);
   const selectedEventId = ref<number | null>(null);
   const selectedEvent = ref<EventSummary | null>(null);
   const registrations = ref<PublicRegistration[]>([]);
+  const seatMap = ref<SeatMap>(seatMapOf({}));
 
   const loadingEvents = ref(false);
   const loadingDetail = ref(false);
@@ -44,6 +53,7 @@ export function useEvents() {
       const detail = await fetchEventDetail(eventId);
       selectedEvent.value = detail.event;
       registrations.value = detail.registrations;
+      seatMap.value = seatMapOf(detail);
       const idx = events.value.findIndex((e) => e.id === detail.event.id);
       if (idx >= 0) {
         events.value[idx] = detail.event;
@@ -52,6 +62,7 @@ export function useEvents() {
         // Keep a local copy for offline use; emails stay out of it.
         saveCopy(`event:${eventId}`, {
           event: detail.event,
+          ...seatMapOf(detail),
           registrations: detail.registrations.map((r) => ({
             ...r,
             email: "",
@@ -64,6 +75,7 @@ export function useEvents() {
         if (copy) {
           selectedEvent.value = copy.data.event;
           registrations.value = copy.data.registrations;
+          seatMap.value = seatMapOf(copy.data);
           markUnreachable(copy.savedAt);
         } else {
           markUnreachable();
@@ -171,6 +183,7 @@ export function useEvents() {
     selectedEventId,
     selectedEvent,
     registrations,
+    seatMap,
     loadingEvents,
     loadingDetail,
     pageError,

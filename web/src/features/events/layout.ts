@@ -2,7 +2,6 @@ import type { EventKind, EventLayout, RowLabel } from "./types";
 
 const DEFAULT_SEATS_PER_ROW = 8;
 const DEFAULT_ROW_LABELS: RowLabel = "letters";
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 export function resolveLayout(event: {
   kind?: EventKind | null;
@@ -27,17 +26,25 @@ export function resolveLayout(event: {
   };
 }
 
-/** Seat label for confirmation order number n (1-based). */
+/** Row name in letters: A..Z, then AA, AB, ... */
+function rowLetters(row: number): string {
+  let name = "";
+  for (let r = row + 1; r > 0; r = Math.floor((r - 1) / 26)) {
+    name = String.fromCharCode(65 + ((r - 1) % 26)) + name;
+  }
+  return name;
+}
+
+/**
+ * Label of the n-th seat (1-based), row by row. Must stay in step with
+ * seatLabel in api/internal/registration/seats.go.
+ */
 export function seatLabel(n: number, layout: EventLayout): string {
   const row = Math.floor((n - 1) / layout.seats_per_row);
   const position = ((n - 1) % layout.seats_per_row) + 1;
-  const rowText =
-    layout.row_labels === "numbers"
-      ? String(row + 1)
-      : LETTERS[row] ?? String(row + 1);
   return layout.row_labels === "numbers"
-    ? `${rowText}-${position}`
-    : `${rowText}${position}`;
+    ? `${row + 1}-${position}`
+    : `${rowLetters(row)}${position}`;
 }
 
 /**

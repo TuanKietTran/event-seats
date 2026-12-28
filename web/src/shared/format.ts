@@ -44,6 +44,29 @@ export function defaultStartsAtInput(): string {
   return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}T${pad(next.getHours())}:${pad(next.getMinutes())}`;
 }
 
+/** Minor units per major unit differ: 2 decimals for USD, none for VND. */
+function currencyDigits(currency: string): number {
+  return (
+    new Intl.NumberFormat(undefined, { style: "currency", currency })
+      .resolvedOptions().maximumFractionDigits ?? 2
+  );
+}
+
+export function formatMoney(minor: number, currency: string): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+  }).format(minor / 10 ** currencyDigits(currency));
+}
+
+export function toMinor(major: number, currency: string): number {
+  return Math.round(major * 10 ** currencyDigits(currency));
+}
+
+export function toMajor(minor: number, currency: string): number {
+  return minor / 10 ** currencyDigits(currency);
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "";

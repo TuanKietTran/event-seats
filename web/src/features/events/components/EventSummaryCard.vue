@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import FormattedDate from "../../../shared/FormattedDate.vue";
+import { formatDate, formatMoney } from "../../../shared/format";
 import type { EventSummary } from "../types";
 
 const props = defineProps<{
@@ -14,6 +15,17 @@ const summaryWord = computed(() =>
       ? "seat"
       : "seats",
 );
+
+const facts = computed(() => {
+  const e = props.event;
+  const out: string[] = [];
+  if (e.venue) out.push(e.venue);
+  if (e.price_minor > 0) out.push(formatMoney(e.price_minor, e.currency));
+  if (e.booking_closes_at && !e.is_past) {
+    out.push(`Book until ${formatDate(e.booking_closes_at)}`);
+  }
+  return out;
+});
 </script>
 
 <template>
@@ -24,6 +36,10 @@ const summaryWord = computed(() =>
     </p>
 
     <h1 class="event-title">{{ event.title }}</h1>
+
+    <p v-if="facts.length > 0" class="event-summary-line">
+      {{ facts.join(" · ") }}
+    </p>
 
     <p class="event-summary-line">
       <span class="mono">{{ event.confirmed_count }}</span> of

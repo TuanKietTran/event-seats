@@ -346,8 +346,102 @@ button:active:not(:disabled) {
   grid-template-columns: repeat(var(--seats-per-row, 8), minmax(0, 1fr));
 }
 
+/* Wide halls scroll sideways instead of shrinking seats below a finger. */
+.seat-scroll {
+  overflow-x: auto;
+  /* Room for the focus ring, which the scroll box would cut off. */
+  margin: -4px;
+  padding: 4px;
+}
+
+.seat-grid.is-dense {
+  gap: 4px;
+  grid-template-columns: repeat(var(--seats-per-row), minmax(40px, 1fr));
+}
+
+.is-dense .seat-tile {
+  min-height: 48px;
+  padding: 6px 2px 10px;
+}
+
 .seat-tile.is-aisle-after {
   margin-right: 4px;
+}
+
+button.seat-tile {
+  font: inherit;
+  cursor: pointer;
+}
+
+button.seat-tile:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.seat-tile-label {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.seat-tile-free .seat-tile-label {
+  color: var(--text-secondary);
+}
+
+.seat-tile-held {
+  border-style: dashed;
+}
+
+.seat-tile-held .seat-tile-label {
+  color: var(--text-muted);
+}
+
+.seat-tile-waits {
+  font-size: 11px;
+  line-height: 12px;
+}
+
+.booking-step {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.booking-step legend {
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+.booking-step textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.voucher-row {
+  display: flex;
+  gap: 8px;
+}
+
+.voucher-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.booking-total {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+}
+
+.booking-total s {
+  color: var(--text-muted);
 }
 
 .seat-tile {
@@ -436,17 +530,11 @@ button:active:not(:disabled) {
   background: rgba(236, 236, 239, 0.08);
 }
 
-.seat-tile-free-num {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--text-muted);
-}
-
 .seat-tile-next {
   border-color: rgba(240, 180, 76, 0.6);
 }
 
-.seat-tile-next .seat-tile-free-num {
+.seat-tile-next .seat-tile-label {
   color: var(--lamp);
 }
 
@@ -1345,7 +1433,6 @@ button:active:not(:disabled) {
   }
 
   .seat-grid.is-fixed {
-    grid-template-columns: repeat(var(--seats-per-row, 8), minmax(0, 1fr));
     max-width: 720px;
   }
 

@@ -44,13 +44,13 @@ export function useRegistrations(options: UseRegistrationsOptions) {
           text:
             event.kind === "general"
               ? `${reg.name} has a place`
-              : `${reg.name} has a seat`,
+              : `${reg.name} has seat ${reg.seat}`,
         };
       } else if (reg.status === "waitlisted") {
         signupNotice.value = {
           kind: "wait",
           text: reg.waitlist_position
-            ? `${reg.name} is #${reg.waitlist_position} on the waitlist`
+            ? `${reg.name} is #${reg.waitlist_position} in line${reg.wanted_seat ? ` for ${reg.wanted_seat}` : ""}`
             : `${reg.name} is on the waitlist`,
         };
       }
@@ -61,6 +61,8 @@ export function useRegistrations(options: UseRegistrationsOptions) {
         kind: "err",
         text: isNetworkError(err)
           ? "Paused while the server is unreachable."
+          : err instanceof ApiError && err.kind === "hold_not_found"
+            ? "The time to book this seat ran out. Pick a seat again."
           : err instanceof ApiError || err instanceof Error
             ? err.message
             : "Signup failed",

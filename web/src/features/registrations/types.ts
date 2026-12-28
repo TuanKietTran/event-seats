@@ -12,6 +12,11 @@ export interface Registration {
   name: string;
   email: string;
   status: RegistrationStatus;
+  seat?: string;
+  wanted_seat?: string;
+  answers?: Record<string, string[]>;
+  price_minor: number;
+  discount_minor: number;
   waitlist_position?: number;
   created_at: string;
   cancelled_at: string | null;
@@ -33,6 +38,26 @@ export interface CancelLinkInfo {
 export interface SignupPayload {
   name: string;
   email: string;
+  /** Books the seat of a hold. */
+  hold_token?: string;
+  /** Waits for one particular seat. */
+  seat?: string;
+  voucher_code?: string;
+  answers?: Record<string, string[]>;
+}
+
+export interface SeatHold {
+  hold_token: string;
+  seat: string;
+  expires_at: string;
+}
+
+export interface VoucherQuote {
+  label: string;
+  price_minor: number;
+  discount_minor: number;
+  total_minor: number;
+  currency: string;
 }
 
 export interface SignupNotice {

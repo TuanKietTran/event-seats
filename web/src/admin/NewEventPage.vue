@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { createEvent } from "../features/events/api";
+import { computed, onMounted, ref } from "vue";
+import { createEvent, listTemplates } from "../features/events/api";
+import type { EventKind, EventTemplate } from "../features/events/types";
+import { defaultStartsAtInput, toMinor } from "../shared/format";
 import { ApiError } from "../shared/http";
 import { isNetworkError, serverUnreachable } from "../shared/offline";
-import type { EventKind } from "../features/events/types";
-import { defaultStartsAtInput } from "../shared/format";
-import { localInputToIso } from "./datetime";
+import { isoToLocalInput, localInputToIso } from "./datetime";
 import { navigate } from "./usePath";
 import BottomBar from "./components/BottomBar.vue";
 import Stepper from "./components/Stepper.vue";
+import TextField from "./components/TextField.vue";
 import TopBar from "./components/TopBar.vue";
 import TypeOption from "./components/TypeOption.vue";
 
@@ -16,21 +17,53 @@ const emit = defineEmits<{
   created: [id: number];
 }>();
 
-const kindTab = ref(0);
+const CURRENCY = "VND";
+const HOUR_MS = 60 * 60 * 1000;
+
+const templates = ref<EventTemplate[]>([]);
+const template = ref<EventTemplate | null>(null);
+const kind = ref<EventKind>("seated");
 const title = ref("");
 const startsLocal = ref(defaultStartsAtInput());
 const capacity = ref(24);
 const seatsPerRow = ref(8);
+const price = ref("");
+const series = ref("");
+const venue = ref("");
+const opensLocal = ref("");
+const closesLocal = ref("");
 
-const kind = computed<EventKind>(() =>
-  kindTab.value === 1 ? "general" : "seated",
-);
+// The blank template is the only one that leaves the type of event open.
+const isCustom = computed(() => template.value?.key === "custom");
+const needsWindow = computed(() => template.value?.rules.window === "required");
+
+function choose(t: EventTemplate): void {
+  template.value = t;
+  kind.value = t.kind;
+  capacity.value = t.capacity;
+  seatsPerRow.value = t.seats_per_row ?? 8;
+  if (t.rules.window === "required" && !closesLocal.value) {
+    const starts = Date.parse(localInputToIso(startsLocal.value)) || Date.now();
+    opensLocal.value = isoToLocalInput(new Date().toISOString());
+    closesLocal.value = isoToLocalInput(new Date(starts - HOUR_MS).toISOString());
+  }
+}
+
+onMounted(async () => {
+  try {
+    templates.value = await listTemplates();
+    choose(templates.value[0]);
+  } catch (e) {
+    errorText.value = isNetworkError(e) ? null : "Could not load the templates";
+  }
+});
 
 const saving = ref(false);
 const errorText = ref<string | null>(null);
 
 const canCreate = computed(
   () =>
+    template.value !== null &&
     title.value.trim().length > 0 &&
     localInputToIso(startsLocal.value) !== "" &&
     capacity.value >= 1 &&
@@ -40,12 +73,31 @@ const canCreate = computed(
 async function create(): Promise<void> {
   if (!canCreate.value || saving.value) return;
 
+  const seatedLayout =
+    kind.value === "seated"
+      ? {
+          seats_per_row: seatsPerRow.value,
+          row_labels: template.value?.row_labels ?? undefined,
+          // Keep the aisle only while the row still reaches past it.
+          aisle_after:
+            (template.value?.aisle_after ?? 0) < seatsPerRow.value
+              ? (template.value?.aisle_after ?? 0)
+              : 0,
+        }
+      : {};
   const body = {
+    template: template.value?.key,
     title: title.value.trim(),
     starts_at: localInputToIso(startsLocal.value),
     capacity: capacity.value,
     kind: kind.value,
-    ...(kind.value === "seated" ? { seats_per_row: seatsPerRow.value } : {}),
+    ...seatedLayout,
+    series: series.value,
+    venue: venue.value,
+    price_minor: toMinor(Number(price.value) || 0, CURRENCY),
+    currency: CURRENCY,
+    booking_opens_at: localInputToIso(opensLocal.value) || undefined,
+    booking_closes_at: localInputToIso(closesLocal.value) || undefined,
   };
 
   saving.value = true;
@@ -72,44 +124,46 @@ async function create(): Promise<void> {
 
     <form class="adm-page-body" @submit.prevent="create">
       <div class="adm-field">
+        <span class="adm-field-label">Template</span>
+        <div class="adm-type-stack">
+          <TypeOption
+            v-for="t in templates"
+            :key="t.key"
+            :label="t.name"
+            :subline="t.description"
+            :selected="template?.key === t.key"
+            @select="choose(t)"
+          />
+        </div>
+      </div>
+
+      <div v-if="isCustom" class="adm-field">
         <span class="adm-field-label">Type</span>
         <div class="adm-type-stack">
           <TypeOption
             label="Seated"
             subline="Guests get a numbered seat"
             :selected="kind === 'seated'"
-            @select="kindTab = 0"
+            @select="kind = 'seated'"
           />
           <TypeOption
             label="General admission"
             subline="Everyone stands, capacity capped"
             :selected="kind === 'general'"
-            @select="kindTab = 1"
+            @select="kind = 'general'"
           />
         </div>
       </div>
 
-      <div class="adm-field">
-        <label class="adm-field-label" for="adm-new-title">Title</label>
-        <input
-          id="adm-new-title"
-          v-model="title"
-          class="adm-field-input"
-          type="text"
-          placeholder="Evening recital"
-          autocomplete="off"
-        >
-      </div>
-
-      <div class="adm-field">
-        <label class="adm-field-label" for="adm-new-starts">Starts at</label>
-        <input
-          id="adm-new-starts"
-          v-model="startsLocal"
-          class="adm-field-input"
-          type="datetime-local"
-        >
-      </div>
+      <TextField v-model="title" label="Title" placeholder="Evening recital" />
+      <TextField v-model="startsLocal" label="Starts at" type="datetime-local" />
+      <template v-if="needsWindow">
+        <TextField v-model="opensLocal" label="Booking opens" type="datetime-local" />
+        <TextField v-model="closesLocal" label="Booking closes" type="datetime-local" />
+      </template>
+      <TextField v-model="price" :label="`Price (${CURRENCY})`" type="number" placeholder="Free" />
+      <TextField v-model="series" label="Series" placeholder="Film or tour" />
+      <TextField v-model="venue" label="Venue" placeholder="Branch or hall" />
 
       <Stepper
         v-model="capacity"
